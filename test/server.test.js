@@ -241,7 +241,7 @@ test('linked dashboards require exact origins and independent sender approval', 
 test('combined launch requires actual unmuted audio and rejects remote authorization commands', async t => {
   const h = await setup(t)
   const send = action => http(h, '/skydive', { 'X-Wingsuit-Action': action }, '')
-  for (const action of ['authorize', 'listen', 'access', 'voice', 'arbitrary']) assert.equal((await send(action)).status, 400)
+  for (const action of ['authorize', 'listen', 'access', 'voice', 'voice-off', 'voice-on', 'arbitrary']) assert.equal((await send(action)).status, 400)
   assert.equal((await send('start')).status, 409)
   const live = client(h, 'start-muted')
   await once(live, 'message')
@@ -255,13 +255,13 @@ test('combined launch requires actual unmuted audio and rejects remote authoriza
   await once(live, 'close')
 })
 
-test('mute during a pending launch cancels voice even after an immediate unmute', async t => {
+test('mute during a pending launch cancels the open request even after an immediate unmute', async t => {
   const started = Promise.withResolvers(), resume = Promise.withResolvers()
   const h = await harness('127.0.0.1', {
     async combined(live) {
       started.resolve()
       await resume.promise
-      return live() ? 'listening' : 'cancelled'
+      return live() ? 'running' : 'cancelled'
     }
   })
   t.after(() => { resume.resolve(); h.close() })
@@ -290,7 +290,7 @@ test('a second approved sender cannot change or close the active sender’s Skyd
   live.send(Buffer.alloc(1920))
   await once(live, 'message')
   h.options.ip = '100.88.77.67'
-  for (const action of ['open', 'voice-off', 'start', 'status', 'close']) {
+  for (const action of ['open', 'start', 'status', 'close']) {
     const res = await http(h, '/skydive', { 'X-Wingsuit-Action': action }, '')
     assert.equal(res.status, 409)
   }

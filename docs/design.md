@@ -31,11 +31,11 @@ The Node server forwards frames over stdin to a native Core Audio helper. The he
 
 ## Skydive
 
-The local controller accepts only named actions with a fixed POST route, an exact trusted origin, an empty request body and an explicit action header. It serializes requests and enforces a cooldown. During a stream, the current sender device owns the controls. The combined action additionally requires confirmed unmuted audio and rechecks stream validity before pressing the voice button.
+The receiver accepts only open, open with an active microphone, status, and quit. Each action requires an empty POST to a fixed route, an exact trusted origin, and an explicit action header. The receiver serializes requests and enforces a cooldown. During a stream, only the current sender device can use the controls. The combined action checks that audio has arrived and is still unmuted before requesting launch.
 
-Wingsuit asks Launch Services for the registered Skydive bundle. If a cold launch starts a background process it can request a second open. The separately built Wingsuit Controls app uses Accessibility to inspect buttons in the Skydive launcher. It recognizes explicit English controls to speak, mute or unmute. Voice on and off each request a specific state. The helper checks before pressing and leaves unknown controls alone. A mute cancels a pending voice start even if the sender immediately unmutes. Quit requests normal application termination. ChatGPT may restore an idle companion process later.
+Wingsuit asks Launch Services for the registered Skydive bundle. If a cold launch starts a background process it can request a second open. A mic stop or mute cancels any pending launch retry. The native command accepts only status and normal application termination for Skydive. ChatGPT may restore an idle companion process after a quit.
 
-The local permission prompt is accessible from the CLI only. The HTTP interface accepts no arbitrary command line, AppleScript, key sequence, PID or prompt. The helper sends back a short state string through a temporary user-only file. Skydive’s own UI reflects a requested listening state. Speech recognition and actions inside ChatGPT are outside Wingsuit’s control.
+On supported versions of macOS, the status command queries Core Audio for the Skydive process ID and checks its input device metadata for the BlackHole 2ch UID. It reads no audio samples, screen pixels, or UI elements. If input metadata is unavailable, it reports only whether the process is running. An active device cannot establish whether Skydive is muted or transcribing speech. All Voice mode changes happen in Skydive.
 
 ## Installed files
 

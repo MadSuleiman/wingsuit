@@ -25,7 +25,8 @@ chmod +x "$legacy/micrelay"
 ./install.sh
 test -f "$HOME/retired"
 test -f "$HOME/Library/LaunchAgents/local.wingsuit.receiver.plist"
-test -x "$next/app/Wingsuit Controls.app/Contents/MacOS/wingsuit-controls"
+test -x "$next/app/skydive-control"
+test ! -e "$next/app/Wingsuit Controls.app"
 grep -q nFakeDevice "$next/access.json"
 if grep -q session "$next/access.json"; then exit 1; fi
 echo 'MicRelay migration passed.'

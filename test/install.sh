@@ -11,6 +11,9 @@ app="$HOME/.local/bin/wingsuit"
 ./install.sh
 "$app" help >/dev/null
 test -x "$root/app/receiver"
+test -x "$root/app/skydive-control"
+test ! -e "$root/app/Wingsuit Controls.app"
+if "$app" help | grep -q "wingsuit permissions"; then exit 1; fi
 test ! -d "$root/app/node_modules/playwright-core"
 test ! -f "$root/access.json"
 "$app" login on

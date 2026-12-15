@@ -49,13 +49,13 @@ export async function harness(name = '127.0.0.1', overrides = {}) {
     linked: () => options.linked,
     async control(action) {
       stats[action] = (stats[action] || 0) + 1
-      return action === 'close' ? 'closed' : 'idle'
+      return action === 'close' ? 'closed' : 'running'
     },
     async combined(valid, launch) {
       if (!valid()) return 'cancelled'
       stats.firstLaunchPackets = stats.packets
       await launch()
-      return 'listening'
+      return 'running'
     },
     async launch() {
       stats.launches++

@@ -1,103 +1,68 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// Wingsuit Controls. Only inspect the Skydive launcher, never text field values.
-// There are no unrestricted keyboard, mouse, scripting or URL commands.
+// Only report status or request a normal quit for Skydive. Never inspect its UI,
+// simulate input, record audio, or request permission to control other apps.
 #import <AppKit/AppKit.h>
-#import <ApplicationServices/ApplicationServices.h>
+#import <CoreAudio/CoreAudio.h>
 
-static NSString *const bundleID = @"com.openai.sky.dive";
 static NSRunningApplication *skydive(void) {
-    return [NSRunningApplication runningApplicationsWithBundleIdentifier:bundleID].firstObject;
+    return [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.openai.sky.dive"].firstObject;
 }
 
-static id attribute(AXUIElementRef element, CFStringRef key) {
-    CFTypeRef value = NULL;
-    if (AXUIElementCopyAttributeValue(element, key, &value) != kAXErrorSuccess) return nil;
-    return CFBridgingRelease(value);
-}
+// Query device metadata only for the Skydive process. An active audio input
+// does not imply that Voice mode is unmuted or that speech was recognized.
+static const char *inputStatus(pid_t pid) {
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140200
+    if (@available(macOS 14.2, *)) {
+        AudioObjectID process = kAudioObjectUnknown;
+        UInt32 size = sizeof(process);
+        AudioObjectPropertyAddress key = { kAudioHardwarePropertyTranslatePIDToProcessObject,
+            kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &key, sizeof(pid), &pid,
+                                       &size, &process) != noErr || process == kAudioObjectUnknown) return NULL;
+        key.mSelector = kAudioProcessPropertyIsRunningInput;
+        UInt32 active = 0;
+        size = sizeof(active);
+        if (AudioObjectGetPropertyData(process, &key, 0, NULL, &size, &active) != noErr || !active)
+            return NULL;
 
-// An exact English label identifies the direction of the action. A changed
-// or localized UI is left alone. Never guess by position or send a toggle.
-static id voiceButton(AXUIElementRef element, int depth, BOOL *listening) {
-    if (depth > 14) return nil;
-    NSString *role = attribute(element, kAXRoleAttribute);
-    if ([role isEqual:@"AXButton"]) {
-        NSString *label = attribute(element, kAXDescriptionAttribute) ?: attribute(element, kAXTitleAttribute);
-        if ([label isEqual:@"Mute microphone"]) {
-            *listening = YES;
-            return (__bridge id)element;
+        key.mSelector = kAudioProcessPropertyDevices;
+        key.mScope = kAudioObjectPropertyScopeInput;
+        AudioObjectID devices[32];
+        size = sizeof(devices);
+        if (AudioObjectGetPropertyData(process, &key, 0, NULL, &size, devices) != noErr ||
+            size > sizeof(devices)) return "input";
+        key.mSelector = kAudioDevicePropertyDeviceUID;
+        key.mScope = kAudioObjectPropertyScopeGlobal;
+        for (UInt32 i = 0; i < size / sizeof(*devices); ++i) {
+            CFStringRef uid = NULL;
+            UInt32 len = sizeof(uid);
+            if (AudioObjectGetPropertyData(devices[i], &key, 0, NULL, &len, &uid) != noErr || !uid) continue;
+            BOOL matches = CFEqual(uid, CFSTR("BlackHole2ch_UID"));
+            CFRelease(uid);
+            if (matches) return "blackhole";
         }
-        if ([label isEqual:@"Speak to Skydive"] || [label isEqual:@"Unmute microphone"]) {
-            *listening = NO;
-            return (__bridge id)element;
-        }
-        return nil;
+        return "input";
     }
-    if (![role isEqual:@"AXWindow"] && ![role isEqual:@"AXGroup"]) return nil;
-    for (id child in attribute(element, kAXChildrenAttribute)) {
-        id button = voiceButton((__bridge AXUIElementRef)child, depth + 1, listening);
-        if (button) return button;
-    }
-    return nil;
-}
-
-typedef NS_ENUM(NSInteger, VoiceRequest) { Check, Listen, Mute };
-static const char *inspect(NSRunningApplication *app, VoiceRequest request) {
-    if (!app || app.terminated) return "closed";
-    if (!AXIsProcessTrusted()) return "permission";
-    AXUIElementRef root = AXUIElementCreateApplication(app.processIdentifier);
-    AXUIElementSetMessagingTimeout(root, 0.45);
-    NSArray *windows = attribute(root, kAXWindowsAttribute);
-    CFRelease(root);
-    for (id window in windows) {
-        AXUIElementRef win = (__bridge AXUIElementRef)window;
-        if (![attribute(win, kAXTitleAttribute) isEqual:@"Skydive Launcher"] &&
-            ![attribute(win, kAXDescriptionAttribute) isEqual:@"Skydive Launcher"]) continue;
-        BOOL listening = NO;
-        id button = voiceButton(win, 0, &listening);
-        if (!button) continue;
-        if (request == Check || listening == (request == Listen)) return listening ? "listening" : "idle";
-        if (AXUIElementPerformAction((__bridge AXUIElementRef)button, kAXPressAction) != kAXErrorSuccess)
-            return "unknown";
-        // Never press twice. Wait for the app to confirm the new state.
-        for (int i = 0; i < 14; i++) {
-            [NSThread sleepForTimeInterval:0.15];
-            const char *state = inspect(app, Check);
-            if (strcmp(state, listening ? "idle" : "listening") == 0) return state;
-        }
-        return "unknown";
-    }
-    return app.active ? "unknown" : "background";
+#endif
+    return NULL;
 }
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        if (argc != 2) return 2;
-        if (!strcmp(argv[1], "authorize")) {
-            NSDictionary *options = @{ (__bridge NSString *)kAXTrustedCheckOptionPrompt: @YES };
-            puts(AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)options) ? "authorized" : "permission");
-            return 0;
-        }
-        if (!strcmp(argv[1], "access")) {
-            puts(AXIsProcessTrusted() ? "authorized" : "permission");
-            return 0;
-        }
+        if (argc != 2 || (strcmp(argv[1], "status") && strcmp(argv[1], "close"))) return 2;
         NSRunningApplication *app = skydive();
-        if (!strcmp(argv[1], "close")) {
-            if (!app) { puts("closed"); return 0; }
-            if (![app terminate]) return 3;
-            for (int i = 0; i < 30; i++) {
-                if (!skydive()) { puts("closed"); return 0; }
-                [NSThread sleepForTimeInterval:0.1];
-            }
-            puts("closing");
+        if (!app || app.terminated) { puts("closed"); return 0; }
+        if (!strcmp(argv[1], "status")) {
+            const char *input = inputStatus(app.processIdentifier);
+            puts(input ?: (app.active ? "running" : "background"));
             return 0;
         }
-        VoiceRequest request = Check;
-        if (!strcmp(argv[1], "listen")) request = Listen;
-        else if (!strcmp(argv[1], "voice-off")) request = Mute;
-        else if (strcmp(argv[1], "status")) return 2;
-        const char *state = inspect(app, request);
-        puts(state);
+        if (![app terminate]) return 3;
+        for (int i = 0; i < 30; ++i) {
+            if (!skydive()) { puts("closed"); return 0; }
+            [NSThread sleepForTimeInterval:0.1];
+        }
+        puts("closing");
         return 0;
     }
 }

@@ -2,7 +2,7 @@
 
 A **receiver** is a Mac where you want a microphone. A **sender** is the phone, Windows laptop or Mac whose microphone you want to use. You only install Wingsuit on receivers.
 
-For general microphone pass-through, skip the Skydive steps and choose **Mic only**. You can use dictation, join a call, or record audio without installing ChatGPT or granting Wingsuit Controls Accessibility access.
+For general microphone pass-through, skip the Skydive steps and choose **Mic only**. You can use dictation, join a call, or record audio without installing ChatGPT.
 
 ## 1. Prepare every receiver
 
@@ -38,19 +38,9 @@ wingsuit status
 
 Login startup is optional. It runs when you log into the Mac. For first-time Serve setup, use `wingsuit run` in a Terminal and follow Tailscale’s instructions if prompted. Stop the interactive process with Ctrl+C before using `wingsuit start`.
 
-### Optional Skydive voice control
-
-Run `wingsuit permissions`. In **System Settings → Privacy & Security → Accessibility**, enable **Wingsuit Controls**. If needed, choose **+**, press **⌘⇧G**, then enter the path below.
-
-```text
-~/Library/Application Support/Wingsuit/app/Wingsuit Controls.app
-```
-
-Run `wingsuit doctor` again to verify. This is separate from ChatGPT’s own permissions. The helper reads the Skydive launcher’s English accessibility labels and presses only recognized voice buttons. If permission is unavailable or labels have changed, open Skydive and press **⌘D** manually. Mic streaming still works without helper permission.
-
 ## 3. Send audio
 
-- **iPhone:** turn on Tailscale, open the full HTTPS address in Safari and tap **Start Skydive + mic** or **Mic only**. Allow microphone access. For a standalone icon, choose **Share → Add to Home Screen → Open as Web App → Add**. If repeated permission prompts are distracting, try [Safari's per-site Microphone setting](https://support.apple.com/guide/iphone/browse-the-web-privately-iphb01fc3c85/ios) and a Home Screen bookmark with web app mode off. A bookmark opens your default browser.
+- **iPhone:** turn on Tailscale, open the full HTTPS address in Safari and tap **Start mic + open Skydive** or **Mic only**. Allow microphone access. For a standalone icon, choose **Share → Add to Home Screen → Open as Web App → Add**. If repeated permission prompts are distracting, try [Safari's per-site Microphone setting](https://support.apple.com/guide/iphone/browse-the-web-privately-iphb01fc3c85/ios) and a Home Screen bookmark with web app mode off. A bookmark opens your default browser.
 - **Windows:** use current Chrome or Edge over Tailscale. Allow microphone access for this site and check Windows microphone privacy settings. You can leave Parsec running separately.
 - **Mac:** use a current browser and grant microphone access to that browser. If this Mac is also a receiver, explicitly select a physical input to avoid a loop through BlackHole.
 
@@ -65,7 +55,12 @@ Use the printed hostname and port, such as `https://studio-mini.example.ts.net:9
 
 ### Using Skydive
 
-Choose **Start Skydive + mic** to send audio and launch Skydive together. If Skydive shows typing mode, tap **Voice on** or press **⌘D** in Skydive. **Check status** asks the Mac for the current state. Mic mute, mic stop, and Skydive quit are separate controls.
+1. Tap **Start mic + open Skydive**. Wingsuit starts the microphone and opens Skydive once the receiver confirms audio.
+2. If Skydive opens in typing mode, use your remote desktop to select its microphone icon or press **⌘D** while Skydive is active on the Mac. [OpenAI’s Skydive guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) covers its microphone permissions and Voice mode.
+3. Tap **Check status** to refresh the result. **Skydive is running** confirms the process is open. **Skydive is using BlackHole 2ch** means macOS reported an active input on that device. Check Skydive itself for its mute state.
+4. Use **Quit** to close Skydive and **Stop mic** to release the browser microphone.
+
+Wingsuit never presses buttons or sends keystrokes on your Mac. No macOS Accessibility or System & App Protection Override access is required.
 
 ## 4. Link and switch Macs
 
@@ -84,8 +79,8 @@ Reload the studio dashboard after changing links. Use **Your Macs** on desktop o
 - **Only** sends to just one Mac. Check individual Macs to include them in parallel. **Select all** selects every listed destination.
 - While live, selection changes reroute audio immediately. Muting applies to all current streams and to newly added Macs. Switching audio destinations does not launch or quit apps.
 - A disconnected Mac cannot silently resume receiving audio. Select it again to rejoin the stream. A busy Mac cannot take another sender. If every receiver fails, the browser releases its microphone. Reconnect, then start the microphone again.
-- **Start Skydive + mic** starts voice on selected receivers after each confirms audio. **Start muted** deliberately keeps audio off and opens Skydive without asking it to listen. Use **Unmute** and **Voice on** when ready.
-- **Open only** requests Skydive without changing the mic. **Voice on** becomes available while streaming once all selected receivers confirm audio. It opens Skydive if needed and leaves an already listening app alone. **Voice off** mutes a listening Skydive and leaves the audio stream available to other apps.
+- **Start mic + open Skydive** opens the app on each selected receiver after audio arrives. With **Start muted**, the app opens when each receiver is ready and audio stays paused until you tap **Unmute**. Switch to Voice mode on each Mac where you want Skydive to listen.
+- **Open only** launches Skydive without changing your microphone stream.
 - **Quit** asks for confirmation and closes Skydive on the listed Macs. It may end active tasks. **Stop mic** ends the audio connections separately. Skydive can continue consuming [usage while listening](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac), even when the incoming stream is silent.
 - A live receiver accepts Skydive controls only from its current sender device. When idle, any locally approved device can request them.
 
@@ -95,7 +90,7 @@ Change **Input** to switch microphones, even while streaming. Start with **Input
 
 ## Updates and migration
 
-From the checkout run `git pull --ff-only`, then `./install.sh` and `wingsuit start`. Stop the microphone first. Reload any open dashboard. After a Node upgrade, rerun the installer if Node's executable moved. If macOS stops trusting a rebuilt control helper, review Accessibility permissions again.
+From the checkout run `git pull --ff-only`, then `./install.sh` and `wingsuit start`. Stop the microphone first. Reload any open dashboard. After a Node upgrade, rerun the installer if Node's executable moved. Upgrading removes the old Wingsuit Controls app. If you granted that app access in a previous release, you can remove its entry under **Privacy & Security** in [System & App Protection Override](https://support.apple.com/en-us/149699) or Accessibility, depending on your macOS version.
 
 Upgrading the original MicRelay installation copies approved IDs, preserves login startup and restarts the receiver if it was running. The original command and its managed files are retired after migration. Your private URL stays the same. The new app imports existing browser audio preferences. An older Home Screen icon may need to be removed and added again to display the new name and artwork.
 
@@ -107,10 +102,10 @@ Upgrading the original MicRelay installation copies approved IDs, preserves logi
 | Missing Mac | Run `wingsuit links` on each receiver. Verify the link in both directions, then reload the dashboard. Use the stable ID to remove a stale link. |
 | Linked Mac unavailable | Confirm the same sender is approved on both Macs. Visit the second receiver's URL directly to check HTTPS and first-run setup. |
 | No sound | Run `wingsuit doctor` on the receiver. It checks BlackHole and reports whether it is the default input. Check the receiving app’s own input, browser permissions and mute. Restart capture after a driver change. |
-| Voice control unavailable | Confirm the English Skydive launcher is visible and allow Wingsuit Controls. Use the manual shortcut if needed. |
+| Skydive opens in typing mode | Select the microphone in Skydive or press **⌘D** with Skydive active. Verify Skydive’s own microphone permission and the Mac’s input selection. |
 | Inspect local service errors | Review `~/Library/Application Support/Wingsuit/service.log` privately. Redact names and addresses before sharing. |
 | Remove a sender | Run `wingsuit revoke travel-phone` on every Mac it could reach. |
 | Remove a link | Run `wingsuit unlink other-mac` on each side. |
 | Stop the service | Run `wingsuit stop`, and `wingsuit login off` to keep it off at future logins. |
 
-Run `wingsuit uninstall` on each receiver to remove the service, app, CLI, login configuration, logs, links and device approvals. You can also use `./uninstall.sh` from the checkout. Remove the Home Screen icon, clear local site data and remove the Accessibility entry separately if desired. Restore your previous input. Only remove BlackHole if no other app needs it. Homebrew users can run `brew uninstall --cask blackhole-2ch`. Tailscale and Parsec are left in place.
+Run `wingsuit uninstall` on each receiver to remove the service, app, CLI, login configuration, logs, links and device approvals. You can also use `./uninstall.sh` from the checkout. Remove the Home Screen icon and clear local site data separately if desired. Restore your previous input. Only remove BlackHole if no other app needs it. Homebrew users can run `brew uninstall --cask blackhole-2ch`. Tailscale and Parsec are left in place.

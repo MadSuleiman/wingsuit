@@ -3,16 +3,16 @@
 <p align="center"><strong>One microphone for your Macs.</strong><br>Use your phone or laptop mic for dictation, calls, or recording on one or more remote Macs.</p>
 <p align="center"><a href="docs/setup.md">Installation guide</a> · <a href="docs/design.md">How it works</a> · <a href="SECURITY.md">Security</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="LICENSE">GPL v3</a></p>
 
-Wingsuit is a self-hosted web app by [Ahmad Suleiman](https://github.com/MadSuleiman). It streams your browser’s microphone to one or more Macs over Tailscale. Choose **Mic only** for general microphone pass-through without installing ChatGPT or granting Wingsuit Controls Accessibility access.
+Wingsuit is a self-hosted web app by [Ahmad Suleiman](https://github.com/MadSuleiman). It streams your browser’s microphone to one or more Macs over Tailscale. Choose **Mic only** for general microphone pass-through without installing ChatGPT.
 
-Wingsuit also works as a **ChatGPT Skydive companion**. You can start or quit Skydive and turn Voice mode on or off from your iPhone, Windows laptop, or another Mac.
+Wingsuit also works as a **ChatGPT Skydive companion**. From your iPhone, Windows laptop, or another Mac, you can open Skydive, check its audio input, and quit it. You control Voice mode in Skydive itself.
 
 ![A Wingsuit dashboard sending microphone audio to three Mac receivers](docs/parallel.png)
 
 - **Mic only** sends audio to BlackHole 2ch, a virtual microphone on each Mac. Select it in your dictation, meeting, or recording app. Your remote desktop connection, including Parsec, stays separate.
 - **Only** moves the stream to one Mac. Select individual receivers or **Select all** for simultaneous delivery. Change the physical microphone without stopping the receivers.
-- **Start Skydive + mic** requests your browser microphone once. Each Mac must receive audio before Wingsuit tries to start Skydive Voice.
-- **Open only**, **Voice on**, **Voice off**, **Check status** and **Quit** act on the selected Macs. Mic mute and stop remain independent.
+- **Start mic + open Skydive** starts one browser microphone stream. Wingsuit opens Skydive on each selected Mac as it receives audio.
+- **Open only**, **Check status** and **Quit** act on the selected Macs. Mic mute and stop remain independent.
 - Audio is streamed in memory. No Wingsuit account, cloud audio service or public-facing server is required. The receiving apps have their own data practices.
 
 ## Get started
@@ -33,7 +33,7 @@ Replace `travel-laptop` with your sending device’s Tailscale name or stable ID
 
 For microphone pass-through, tap **Mic only**, allow browser microphone access, and start dictation, a call, or a recording in your app on the Mac. Tap **Stop mic** when you finish.
 
-For optional Skydive Voice control, run `wingsuit permissions` on that Mac and allow **Wingsuit Controls** in macOS Accessibility. The helper supports the English Skydive launcher. You can always switch modes manually with **⌘D** while Skydive is active.
+To speak to Skydive, choose **Start mic + open Skydive**. If it opens in typing mode, click its microphone icon or press **⌘D** while Skydive is active on the Mac. You can do this through your remote desktop. Wingsuit requires no macOS Accessibility or System & App Protection Override access.
 
 ### Add another Mac
 
@@ -59,7 +59,7 @@ Reload the dashboard. On a phone tap **Change** to see your Macs. Every receiver
 - One active sender per receiver. Multiple receivers run independent buffers and may have slightly different latency. Sending the same spoken instruction to multiple Skydive sessions can cause multiple actions and consume usage on each Mac.
 - Keep the sender page open on iPhone. Switching apps or locking the screen can interrupt capture. An installed web app can prompt for microphone permission again after relaunch.
 - Linking grants trust to an exact dashboard origin on another Mac. Approve only devices and Macs you control. For a shared tailnet, also restrict TCP 9443 in your Tailscale network policy.
-- The voice helper checks Skydive's visible microphone control. It cannot guarantee that an app has recognized speech. App updates and localized labels may require manual control.
+- **Check status** reports whether Skydive is running and, where available, whether it has an active BlackHole input. Check the Voice indicator in Skydive to see whether it is listening.
 - Tested with independent local HTTPS receivers, synthetic audio in Chrome and WebKit, and a Mac running BlackHole. The three-Mac screenshot uses simulated receivers. Test on your own network before relying on a live session.
 
 ## Project

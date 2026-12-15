@@ -201,8 +201,7 @@ main > header { gap: 18px; padding-bottom: 22px }
 #sky { border-top: 1px solid var(--line); padding-top: 5px }
 .workspace h2, #macs h2 { font-size: 19px; letter-spacing: -.035em }
 #skyStatus { font-size: 14px; padding-inline: 6px; color: var(--sub) }
-.skybuttons { display: grid; gap: 8px; grid-template-columns: 1.2fr 1.1fr .85fr; margin-top: 3px }
-[data-state=live] .skybuttons { grid-template-columns: 1.18fr 1fr 1fr .77fr }
+.skybuttons { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; margin-top: 3px }
 .skybuttons button { font-size: 15px; padding: 0 4px; border-radius: 12px; min-height: 45px; gap: 6px; white-space: nowrap }
 .skybuttons svg { width: 17px; height: 17px }
 #quit, #confirmQuit { color: var(--warning); background: var(--warn-bg) }
@@ -244,9 +243,6 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 @media(hover:hover) {
   #start:hover, .skybuttons button:hover:enabled, #all:hover:enabled { filter: brightness(.95) }
 }
-@media(max-width: 899px) {
-  [data-state=live] .skybuttons svg { display: none }
-}
 @media(max-width: 779px) {
   main { width: min(100%,470px) }
   .workspace { display: block }
@@ -272,8 +268,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
   footer { margin-top: 13px }
 }
 @media(max-width: 375px) {
-  [data-state=live] .skybuttons { grid-template-columns: 1fr 1fr }
-  .skybuttons svg { display: none }
+  #fly { font-size: 15px; padding-inline: 6px; gap: 6px }
   .brand { font-size: 22px }
   #settings { font-size: 0; gap: 0; width: 44px }
   .destination span { display: none }

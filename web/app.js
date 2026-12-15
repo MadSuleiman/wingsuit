@@ -173,26 +173,26 @@ el('retry').onclick = el('refresh').onclick = initialize
 
 const skyStates = {
   closed: 'Skydive is closed.', closing: 'Quit requested. Check the Mac for prompts.',
-  listening: 'Skydive voice is on.',
-  background: 'Skydive is in the background. Open it and check Voice mode on the Mac.',
-  opened: 'Launch requested.',
-  idle: 'Skydive voice is off.',
-  unknown: 'Input unconfirmed. Check Voice mode on the Mac.',
-  cancelled: 'Audio stopped before Voice mode could start.',
-  permission: 'Run wingsuit permissions on this Mac, or press ⌘D in Skydive.'
+  blackhole: 'Skydive is using BlackHole 2ch.',
+  input: 'Skydive has an active input. Check that BlackHole 2ch is selected.',
+  running: 'Skydive is running.',
+  background: 'Skydive is in the background.',
+  cancelled: 'Launch interrupted. Check Skydive on the Mac.'
 }
 function showResults() {
   const notice = el('launchNotice')
-  notice.textContent = [...selected].filter(h => skyResults.has(h)).map(h =>
-    (selected.size > 1 ? macName(h) + ' · ' : '') + skyResults.get(h)).join('\n')
+  const results = [...selected].filter(h => skyResults.has(h))
+  const lines = results.map(h => (selected.size > 1 ? macName(h) + ' · ' : '') + skyResults.get(h))
+  if (results.some(h => [skyStates.running, skyStates.background].includes(skyResults.get(h)))) {
+    lines.push('To switch Voice mode, press ⌘D in Skydive on the Mac.')
+  }
+  notice.textContent = lines.join('\n')
   notice.hidden = !notice.textContent
 }
 
 function actions() {
   const pending = [...selected].some(h => tasks.has(h))
-  for (const id of ['skydive','quit','voiceOff','skyStatus']) el(id).disabled = !online || pending
-  el('voiceOn').hidden = session?.state !== 'live'
-  el('voiceOn').disabled = !online || pending || ![...selected].every(h => session?.fleet?.routes.get(h)?.receiving)
+  for (const id of ['skydive','quit','skyStatus']) el(id).disabled = !online || pending
   el('fly').disabled = !online || pending || session?.state === 'starting'
   el('fly').hidden = !online || !!session
 }
@@ -223,8 +223,6 @@ function command(action) {
   for (const host of selected) skydive(host, action)
 }
 el('skydive').onclick = () => command('open')
-el('voiceOn').onclick = () => command('start')
-el('voiceOff').onclick = () => command('voice-off')
 el('quit').onclick = () => {
   // A native confirm blocks audio events. Keep streaming while the user decides.
   const targets = [...selected]
@@ -403,7 +401,7 @@ el('defaults').onclick = () => {
 
 function updateHint() {
   const next = prefs.startMuted ? 'Mic only · muted' : 'Mic only'
-  el('fly').querySelector('span').textContent = prefs.startMuted ? 'Skydive + muted mic' : 'Start Skydive + mic'
+  el('fly').querySelector('span').textContent = prefs.startMuted ? 'Open Skydive + muted mic' : 'Start mic + open Skydive'
   el('start').querySelector('span').textContent = next
   const note = session?.wakeFailed ? 'Screen wake lock unavailable. Keep your screen on.' :
     ios ? 'Keep Wingsuit open and the screen on while using your mic.' : ''
@@ -574,7 +572,7 @@ async function start(withSkydive) {
         if (!s.started) {
           try { begin(s) } catch { stop('Could not start audio processing.'); return }
         }
-        // A deliberately muted start must never turn Voice on automatically.
+        // A muted start never sends audio, so launch as soon as the receiver is ready.
         if (s.startMuted && s.pendingStart.delete(host)) skydive(host, 'open')
       },
       onAudio(host) {

@@ -5,5 +5,5 @@ receiver
 .env*
 /PLAN.md
 *.pkg
-/wingsuit-controls
+/skydive-control
 /Wingsuit Controls.app/

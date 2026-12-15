@@ -48,7 +48,7 @@ function install() {
   try {
     const next = join(stage, 'app')
     mkdirSync(next)
-    for (const name of ['package.json', 'package-lock.json', 'cli.js', 'lib', 'web', 'audio.c', 'skydive.m', 'Controls.plist', 'build.sh', 'LICENSE']) {
+    for (const name of ['package.json', 'package-lock.json', 'cli.js', 'lib', 'web', 'audio.c', 'skydive.m', 'build.sh', 'LICENSE']) {
       cpSync(name, join(next, name), { recursive: true })
     }
     const opts = { cwd: next, stdio: 'inherit' }

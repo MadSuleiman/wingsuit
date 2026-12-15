@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 import { Access, Links } from './lib/state.js'
 import { snapshot, select, tsJSON, checkPort } from './lib/tailscale.js'
-import { controlSkydive } from './lib/skydive.js'
 import { probe } from './lib/audio.js'
 import { run } from './lib/service.js'
 import { start, stop, status, autostart, uninstall, agent } from './lib/manage.js'
 
 const help = `Wingsuit · browser microphone for a remote Mac
 
-  wingsuit permissions        Request access for Skydive voice controls
   wingsuit doctor             Check the Mac and Tailscale
   wingsuit devices            List eligible Tailscale devices and IDs
   wingsuit allow <device>     Approve a Tailscale device
@@ -40,15 +38,7 @@ async function main([command, query, extra]) {
       status()
       console.log('Approved devices:', new Access().read().length)
       return
-    case 'permissions': {
-      const state = await controlSkydive('authorize')
-      return console.log(state === 'authorized' ? 'Voice controls authorized.' :
-        'On this Mac, enable Wingsuit Controls in System Settings → Privacy & Security → Accessibility.')
-    }
     case 'doctor': {
-      const access = await controlSkydive('access').catch(() => 'missing')
-      console.log('Skydive voice controls:', access === 'authorized' ? 'authorized' :
-        access === 'missing' ? 'rebuild the helper' : 'optional, run wingsuit permissions')
       const audio = probe()
       console.log(audio.detail)
       if (!audio.ready) process.exitCode = 1
