@@ -1,0 +1,207 @@
+// MicRelay's only output target is the two-channel BlackHole loopback device.
+// The stdin thread produces PCM. The real-time callback consumes it without
+// blocking, allocating, logging, or talking to Core Audio's property system.
+#include <AudioToolbox/AudioToolbox.h>
+#include <CoreAudio/CoreAudio.h>
+#include <poll.h>
+#include <stdatomic.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+enum { packet = 960, preroll = 3 * packet, capacity = 8 * packet };
+_Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "Lock-free audio counters required");
+static _Atomic unsigned long long written, played, discard;
+static int16_t samples[capacity];
+static int buffering = 1;
+static unsigned rate = 48000, phase;
+static AudioUnit unit;
+static AudioDeviceID target;
+
+static void push(const int16_t *mono) {
+    uint64_t end = atomic_load(&written);
+    if (end - atomic_load(&played) + packet > capacity) return;
+    // All writes are packet aligned, and the ring holds whole packets.
+    memcpy(samples + end % capacity, mono, packet * sizeof(*mono));
+    atomic_store(&written, end + packet);
+}
+
+static void fill(float *stereo, unsigned frames) {
+    uint64_t start = atomic_load(&played);
+    uint64_t floor = atomic_load(&discard);
+    uint64_t end = atomic_load(&written);
+    if (start < floor) { start = floor; buffering = 1; phase = 0; }
+    if (end - start > 6 * packet) { start = end - preroll; phase = 0; }
+    if (end - start >= preroll) buffering = 0;
+    unsigned i = 0;
+    while (!buffering && i < frames && start < end) {
+        // Match the existing device clock without changing global settings.
+        float value = samples[start % capacity];
+        if (phase && start + 1 < end) {
+            value += (samples[(start + 1) % capacity] - value) * ((float)phase / rate);
+        }
+        value /= 32768.0f;
+        phase += 48000;
+        start += phase / rate;
+        phase %= rate;
+        if (start > end) start = end;
+        stereo[2 * i] = stereo[2 * i + 1] = value;
+        ++i;
+    }
+    if (i < frames) {
+        memset(stereo + 2 * i, 0, (frames - i) * 2 * sizeof(float));
+        buffering = 1;
+    }
+    atomic_store(&played, start);
+}
+
+static OSStatus render(void *ctx, AudioUnitRenderActionFlags *flags,
+                       const AudioTimeStamp *when, UInt32 bus, UInt32 count, AudioBufferList *out) {
+    (void)ctx; (void)flags; (void)when; (void)bus;
+    if (!out || out->mNumberBuffers != 1 || !out->mBuffers[0].mData ||
+        out->mBuffers[0].mNumberChannels != 2 ||
+        out->mBuffers[0].mDataByteSize < count * 2 * sizeof(float)) return kAudio_ParamError;
+    fill(out->mBuffers[0].mData, count);
+    return noErr;
+}
+
+static AudioDeviceID blackhole(void) {
+    CFStringRef uid = CFSTR("BlackHole2ch_UID");
+    AudioObjectPropertyAddress key = { kAudioHardwarePropertyTranslateUIDToDevice,
+        kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    AudioDeviceID device = kAudioObjectUnknown;
+    UInt32 size = sizeof(device);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &key, sizeof(uid), &uid,
+                                   &size, &device) != noErr) return kAudioObjectUnknown;
+    return device;
+}
+
+static unsigned deviceRate(void) {
+    AudioObjectPropertyAddress key = { kAudioDevicePropertyNominalSampleRate,
+        kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+    Float64 value = 0;
+    UInt32 size = sizeof(value);
+    if (AudioObjectGetPropertyData(target, &key, 0, NULL, &size, &value) != noErr ||
+        !(value >= 8000 && value <= 768000)) return 0;
+    return (unsigned)(value + 0.5);
+}
+
+static int routed(void) {
+    AudioDeviceID current = kAudioObjectUnknown;
+    UInt32 size = sizeof(current);
+    return blackhole() == target && deviceRate() == rate &&
+        AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice,
+            kAudioUnitScope_Global, 0, &current, &size) == noErr && current == target;
+}
+
+#define CHECK(call) do { OSStatus err = (call); if (err != noErr) { \
+    fprintf(stderr, "Core Audio error %d at line %d\n", (int)err, __LINE__); return 1; \
+} } while (0)
+
+static int setup(void) {
+    target = blackhole();
+    if (target == kAudioObjectUnknown) {
+        fputs("BlackHole 2ch not found. Install it and restart your Mac.\n", stderr);
+        return 1;
+    }
+    rate = deviceRate();
+    if (!rate) {
+        fputs("Cannot read BlackHole sample rate. Check Audio MIDI Setup.\n", stderr);
+        return 1;
+    }
+    AudioComponentDescription desc = { kAudioUnitType_Output, kAudioUnitSubType_HALOutput,
+        kAudioUnitManufacturer_Apple, 0, 0 };
+    AudioComponent component = AudioComponentFindNext(NULL, &desc);
+    if (!component) return 1;
+    CHECK(AudioComponentInstanceNew(component, &unit));
+    CHECK(AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice,
+        kAudioUnitScope_Global, 0, &target, sizeof(target)));
+    AudioStreamBasicDescription format = {
+        .mSampleRate = rate,
+        .mFormatID = kAudioFormatLinearPCM,
+        .mFormatFlags = kAudioFormatFlagsNativeFloatPacked,
+        .mBytesPerPacket = 8, .mFramesPerPacket = 1, .mBytesPerFrame = 8,
+        .mChannelsPerFrame = 2, .mBitsPerChannel = 32
+    };
+    CHECK(AudioUnitSetProperty(unit, kAudioUnitProperty_StreamFormat,
+        kAudioUnitScope_Input, 0, &format, sizeof(format)));
+    AURenderCallbackStruct callback = { render, NULL };
+    CHECK(AudioUnitSetProperty(unit, kAudioUnitProperty_SetRenderCallback,
+        kAudioUnitScope_Input, 0, &callback, sizeof(callback)));
+    CHECK(AudioUnitInitialize(unit));
+    if (!routed()) return 1;
+    return 0;
+}
+
+static int receive(void *dst, size_t length) {
+    unsigned char *p = dst;
+    while (length) {
+        struct pollfd fd = { .fd = STDIN_FILENO, .events = POLLIN };
+        int result = poll(&fd, 1, 1000);
+        if (result < 0) return 0;
+        if (!result) {
+            if (!routed()) return 0;
+            continue;
+        }
+        ssize_t n = read(STDIN_FILENO, p, length);
+        if (n <= 0) return 0;
+        p += n;
+        length -= (size_t)n;
+    }
+    return 1;
+}
+
+static int selftest(void) {
+    int16_t input[packet];
+    float output[packet * 2];
+    for (int i = 0; i < packet; ++i) input[i] = i % 2 ? 16384 : -32768;
+    push(input);
+    fill(output, packet);
+    if (output[1] != 0 || atomic_load(&played) != 0) return 1;
+    push(input); push(input);
+    for (int j = 0; j < 30; ++j) {
+        fill(output, packet);
+        for (int i = 0; i < packet; ++i)
+            if (output[2*i] != input[i] / 32768.0f || output[2*i+1] != output[2*i]) return 1;
+        push(input);
+    }
+    atomic_store(&discard, atomic_load(&written));
+    fill(output, packet);
+    for (int i = 0; i < packet * 2; ++i) if (output[i] != 0) return 1;
+    rate = 44100;
+    push(input); push(input); push(input);
+    uint64_t before = atomic_load(&played);
+    fill(output, 882);
+    if (atomic_load(&played) - before != packet || phase != 0) return 1;
+    rate = 96000;
+    fill(output, 960);
+    if (atomic_load(&played) - before != packet + 480 || phase != 0) return 1;
+    puts("Offline PCM, stereo, sample rate, ring wrap and mute checks passed.");
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    if (argc == 2 && strcmp(argv[1], "--self-test") == 0) return selftest();
+    if (setup()) return 1;
+    if (argc == 2 && strcmp(argv[1], "--check") == 0) {
+        puts("BlackHole 2ch is available.");
+        return 0;
+    }
+    CHECK(AudioOutputUnitStart(unit));
+    puts("READY");
+    fflush(stdout);
+    int16_t mono[packet];
+    unsigned char type;
+    unsigned messages = 0;
+    while (receive(&type, 1)) {
+        if (++messages % 50 == 0 && !routed()) break;
+        if (type == 0) atomic_store(&discard, atomic_load(&written));
+        else if (type == 1 && receive(mono, sizeof(mono))) push(mono);
+        else break;
+    }
+    AudioOutputUnitStop(unit);
+    AudioUnitUninitialize(unit);
+    AudioComponentInstanceDispose(unit);
+    return 0;
+}

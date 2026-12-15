@@ -1,0 +1,102 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --bg: #101519;
+  --panel: #181f24;
+  --line: #303940;
+  --muted: #acb9c2;
+  --mint: #70eac4;
+  --accent: var(--mint);
+  --ink: #f4f8fa;
+}
+* { box-sizing: border-box }
+[hidden], .symbols { display: none !important }
+body {
+  margin: 0; color: var(--ink); background: radial-gradient(ellipse at 50% 15%, #1a2a2e66, transparent 52%), var(--bg);
+  min-height: 100svh; display: grid; place-items: center;
+  padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+}
+main { width: min(100%, 460px); min-width: 0 }
+svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+header, .brand, .badge, .destination, label, button, footer, .actions { display: flex; align-items: center; gap: 10px }
+header, footer { justify-content: space-between; padding: 0 4px }
+header { margin-bottom: 21px }
+.brand { font-size: 22px; font-weight: 675; letter-spacing: -.9px }
+.badge { font-size: 13px; gap: 5px; color: var(--muted) }
+.badge svg { width: 15px }
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 26px;
+  box-shadow: 0 22px 65px #0003; overflow: hidden; padding: 0 26px 22px;
+}
+.destination { border-bottom: 1px solid var(--line); padding: 18px 0; font-size: 15px }
+.destination > svg, .settings svg { color: var(--muted) }
+strong { font-weight: 550; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#connection { margin-left: auto; color: var(--muted); font-size: 13px; white-space: nowrap }
+#connection::before { content: ''; display: inline-block; height: 7px; width: 7px; border-radius: 50%; background: currentColor; margin: 0 7px 1px }
+#connection.online { color: var(--mint) }
+#notice { border-radius: 12px; margin: 16px 0 0; padding: 12px 14px; color: #ffd7b6; background: #392c26; font-size: 14px }
+h1 { line-height: 1.2; font-size: 27px; letter-spacing: -1px; margin: 0 0 7px; font-weight: 625 }
+p { color: var(--muted); margin: 0; font-size: 15px }
+code { color: var(--mint); white-space: nowrap; font-size: 14px }
+.summary, form { text-align: center }
+.stage { position: relative; height: clamp(135px, 21svh, 188px); display: grid; place-items: center; margin: 5px -26px 0 }
+canvas { position: absolute; width: 100%; height: 100% }
+.emblem {
+  width: 90px; height: 90px; border-radius: 50%; position: relative;
+  color: var(--accent); display: grid; place-items: center;
+  border: 1px solid color-mix(in srgb, currentColor 36%, transparent);
+  background: radial-gradient(circle, #25403c, #1b2b30);
+  box-shadow: 0 0 0 9px #70eac409, 0 0 0 10px #70eac40e, 0 0 55px #70eac414;
+}
+.emblem svg { width: 40px; height: 40px; stroke-width: 1.5 }
+[data-state=live] .emblem { background: var(--mint); color: #103d32; box-shadow: 0 0 0 10px #70eac41a, 0 0 55px #70eac433 }
+[data-state=muted] { --accent: #ffc886 }
+[data-state=muted] .emblem { background: #352e29; box-shadow: 0 0 0 10px #ffc88609 }
+button, input, select { color: inherit; font: inherit; cursor: pointer }
+button {
+  border: 0; background: var(--mint); color: #092820; font-weight: 630; letter-spacing: -.2px;
+  flex: 1; min-height: 54px; justify-content: center; border-radius: 15px; touch-action: manipulation;
+}
+button:hover { filter: brightness(1.07) }
+button:active { transform: scale(.985) }
+button:disabled { opacity: .6; cursor: wait }
+:focus-visible { outline: 3px solid #95cfff; outline-offset: 3px }
+.actions { margin: 23px 0 25px }
+#stop { background: #432d32; color: #ffb2ae }
+#retry, form button { width: 100%; margin-top: 18px }
+.settings { border-top: 1px solid var(--line); padding-top: 10px; display: grid; align-items: center; grid-template-columns: 1fr auto; gap: 4px 10px; font-size: 15px }
+label { min-height: 42px; cursor: pointer; white-space: nowrap }
+.settings label:first-child { grid-column: 1; grid-row: 1; width: fit-content }
+select {
+  grid-column: 1 / -1; grid-row: 1; justify-self: end; max-width: calc(100% - 86px);
+  color: var(--muted); text-align: right; text-overflow: ellipsis; background: transparent; border: 0; padding: 9px 0; font-size: 16px
+}
+option { background: var(--panel) }
+#wake { appearance: none; justify-self: end; margin: 0; border-radius: 20px; width: 42px; height: 25px; background: #445159; padding: 3px }
+#wake::after { display: block; content: ''; background: white; border-radius: 50%; width: 19px; height: 19px; transition: transform .15s }
+#wake:checked { background: var(--mint) }
+#wake:checked::after { background: #0b362b; transform: translateX(17px) }
+#wakeNote { font-size: 13px; margin-top: 5px }
+#wakeNote:empty { display: none }
+footer, #forget { color: var(--muted); font-size: 12px; margin-top: 14px }
+#forget { flex: none; background: transparent; padding: 0; margin: 0; min-height: 32px; font-weight: 500; text-decoration: underline; text-underline-offset: 3px }
+form { margin: 38px 0 4px }
+form .emblem { margin: 0 auto 28px; width: 76px; height: 76px }
+form p { max-width: 335px; margin: auto }
+form label { font-size: 14px; margin-top: 18px; font-weight: 540 }
+#code { width: 100%; background: var(--bg); color: var(--ink); border-radius: 12px; border: 1px solid #3d494f; padding: 14px; text-align: center; font: 24px ui-monospace, monospace; letter-spacing: .24em; cursor: text }
+@media(max-width: 480px) {
+  .panel { padding: 0 19px 16px; border-radius: 22px }
+  .stage { margin-inline: -19px }
+  header { margin-bottom: 16px }
+  footer, #forget { font-size: 11px }
+  .settings { font-size: 14px }
+}
+@media(max-height: 720px) {
+  body { padding-block: 12px }
+  .stage { height: 124px }
+  .emblem { width: 72px; height: 72px }
+  .actions { margin: 16px 0 }
+  .destination { padding: 14px 0 }
+  footer { margin-top: 6px }
+}

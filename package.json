@@ -1,0 +1,21 @@
+{
+  "name": "micrelay",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "clang -Wall -Wextra -O2 audio.c -framework AudioToolbox -framework CoreAudio -framework CoreFoundation -o receiver",
+    "start": "node cli.js run",
+    "test": "node --test --test-timeout=15000 test/*.test.js",
+    "test:browser": "node test/browser.js",
+    "test:audio": "npm run build && ./receiver --self-test"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

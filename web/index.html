@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101519">
+  <title>MicRelay</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/></symbol>
+    <symbol id="muted" viewBox="0 0 24 24"><path d="M9 4a3 3 0 0 1 6 1v5M9 9v3a3 3 0 0 0 4 2.8M5 10v2a7 7 0 0 0 11 5.7M19 10v2q0 1-.45 2.1M12 19v3M9 22h6M2 2l20 20"/></symbol>
+    <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></symbol>
+    <symbol id="mac" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="13" rx="2"/><path d="M8 21h8m-4-3v3"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="stop-icon" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none"/></symbol>
+  </svg>
+  <main>
+    <header><div class="brand"><img src="/icon.svg" alt="" width="33" height="33">MicRelay</div>
+      <span class="badge"><svg><use href="#lock"/></svg>Tailscale</span>
+    </header>
+    <section class="panel">
+      <div class="destination"><svg><use href="#mac"/></svg>
+        <strong id="host"></strong><span id="connection">Connecting</span>
+      </div>
+      <p id="notice" role="alert" hidden></p>
+      <form id="pair" hidden>
+        <div class="emblem"><svg><use href="#lock"/></svg></div>
+        <h1>Pair this browser</h1>
+        <p>On the Mac, run <code>micrelay pair</code> for this device. Enter the code within five minutes.</p>
+        <label for="code">Pairing code</label>
+        <input id="code" inputmode="numeric" pattern="[0-9]{8}" autocomplete="one-time-code" placeholder="00000000" maxlength="8" required>
+        <button type="submit">Pair browser <svg><use href="#arrow"/></svg></button>
+      </form>
+      <div id="controls" hidden>
+        <div class="stage" aria-hidden="true">
+          <canvas width="900" height="300"></canvas>
+          <div class="emblem"><svg><use id="hero" href="#mic"/></svg></div>
+        </div>
+        <div class="summary" aria-live="polite">
+          <h1 id="state">Ready to connect</h1>
+          <p id="caption">Your microphone is off.</p>
+        </div>
+        <div class="actions">
+          <button id="start"><svg><use href="#mic"/></svg>Start microphone</button>
+          <button id="mute" hidden><svg><use href="#muted"/></svg><span>Mute</span></button>
+          <button id="stop" hidden><svg><use href="#stop-icon"/></svg>Stop</button>
+        </div>
+        <div class="settings">
+          <label for="input"><svg><use href="#mic"/></svg>Input</label>
+          <select id="input"><option value="">Default microphone</option></select>
+          <label for="wake"><svg><use href="#sun"/></svg>Keep screen awake</label>
+          <input id="wake" type="checkbox" role="switch" checked>
+        </div>
+        <p id="wakeNote"></p>
+      </div>
+      <button id="retry" hidden>Reconnect</button>
+    </section>
+    <footer><span>Audio is streamed, never stored.</span><button id="forget" hidden>Forget browser</button></footer>
+    <noscript>MicRelay needs JavaScript and microphone access.</noscript>
+  </main>
+</body>
+</html>
