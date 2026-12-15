@@ -9,8 +9,7 @@ const help = `MicRelay · browser microphone for a remote Mac
 
   micrelay doctor             Check the Mac and Tailscale
   micrelay devices            List eligible Tailscale devices and IDs
-  micrelay allow <device>     Approve a device and issue a pairing code
-  micrelay pair [device]      Generate a new five-minute code
+  micrelay allow <device>     Approve a Tailscale device
   micrelay revoke <device>    Remove access and end its stream
   micrelay start              Start for this login session
   micrelay status             Show the private URL and service state
@@ -22,7 +21,7 @@ const help = `MicRelay · browser microphone for a remote Mac
 Use an exact device name, Tailscale IP or stable ID.`
 
 async function main([command, query, extra]) {
-  if (extra || (query && !['allow', 'pair', 'revoke', 'login'].includes(command))) throw Error(help)
+  if (extra || (query && !['allow', 'revoke', 'login'].includes(command))) throw Error(help)
   switch (command) {
     case undefined: case 'help': case '--help': return console.log(help)
     case 'run': return run()
@@ -46,7 +45,7 @@ async function main([command, query, extra]) {
       console.log('Approved devices:', new Access().read().length)
       return
     }
-    case 'devices': case 'allow': case 'pair': case 'revoke': break
+    case 'devices': case 'allow': case 'revoke': break
     default: throw Error(help)
   }
   const access = new Access()
@@ -59,21 +58,20 @@ async function main([command, query, extra]) {
   if (command === 'devices') {
     for (const p of peers.sort((a,b) => a.name.localeCompare(b.name))) {
       const d = approved.find(d => d.id === p.id)
-      console.log([d?.session ? 'paired' : d ? 'allowed' : '-', p.name, p.id, p.ips[0], p.online ? 'online' : 'offline'].join('\t'))
+      console.log([d ? 'allowed' : '-', p.name, p.id, p.ips[0], p.online ? 'online' : 'offline'].join('\t'))
     }
     for (const d of approved.filter(d => !peers.some(p => p.id === d.id))) {
       console.log('unavailable\t-\t' + d.id + '\t-\tUse the ID to revoke.')
     }
     return
   }
-  if (command === 'pair' && !query && approved.length === 1) query = approved[0].id
   const device = select(peers, query)
   if (command === 'revoke') {
     access.revoke(device.id)
     return console.log('Access revoked for ' + device.name)
   }
-  if (command === 'allow') access.allow(device.id)
-  console.log('Pair ' + device.name + ' within five minutes using ' + access.issue(device.id))
+  access.allow(device.id)
+  console.log('Access approved for ' + device.name + '. Open the address from micrelay status.')
 }
 
 main(process.argv.slice(2)).catch(err => {

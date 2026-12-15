@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { runInNewContext } from 'node:vm'
 import { Access } from '../lib/state.js'
+import { normalizePrefs, defaults, elapsed, gainFactor, autoStopAt } from '../web/preferences.js'
 import { decode } from '../lib/proxy.js'
 import { network, select, checkPort, serveArgs } from '../lib/tailscale.js'
 import { address, peer, otherPeer, header } from './harness.js'
@@ -15,37 +16,32 @@ function store(t) {
   return new Access(dir)
 }
 
-test('denied by default, pairing codes are scoped, hashed, expiring and single-use', t => {
+test('device approval persists, is idempotent and revocable without browser state', t => {
   const a = store(t)
   assert.deepEqual(a.read(), [])
-  assert.throws(() => a.issue(peer))
+  assert.equal(a.permits(peer), false)
   a.allow(peer)
-  a.allow(otherPeer)
   a.allow(peer)
-  assert.equal(a.read().length, 2)
-  const code = a.issue(peer, 100)
-  assert.equal(code.length, 8)
-  assert.equal(a.redeem(otherPeer, code, 200), null)
-  assert.equal(a.redeem(peer, code, 300100), null)
-  const next = a.issue(peer)
-  const token = a.redeem(peer, next)
-  assert(a.permits(peer, token))
-  assert(!a.permits(otherPeer, token))
-  assert.equal(a.redeem(peer, next), null)
-  assert(!readFileSync(a.path, 'utf8').includes(token))
+  assert(a.permits(peer))
+  assert(!a.permits(otherPeer))
+  assert.deepEqual(a.read(), [{ id: peer }])
   assert.equal(statSync(a.path).mode & 0o777, 0o600)
-  a.redeem(peer, a.issue(peer))
-  assert(!a.permits(peer, token))
   a.revoke(peer)
-  assert.deepEqual(a.read(), [{ id: otherPeer }])
+  assert(!a.permits(peer))
 })
 
-test('attempt budget, invalid state and ambiguous identities fail closed', t => {
+test('upgrade keeps both used and unused approvals and removes old secrets', t => {
   const a = store(t)
-  a.allow(peer)
-  const code = a.issue(peer)
-  for (let i = 0; i < 5; i++) a.redeem(peer, code === '00000000' ? '11111111' : '00000000')
-  assert.equal(a.redeem(peer, code), null)
+  a.update(data => data.push({ id: peer, session: 'old' }, { id: otherPeer, pair: { hash: 'old' } }))
+  a.migrate()
+  a.migrate()
+  assert.deepEqual(JSON.parse(readFileSync(a.path)), [{ id: peer }, { id: otherPeer }])
+  assert(a.permits(peer))
+  assert(a.permits(otherPeer))
+})
+
+test('invalid state and ambiguous identities fail closed', t => {
+  const a = store(t)
   writeFileSync(a.path, '[{}]')
   assert.throws(() => a.read())
   assert.throws(() => select([{ id: peer, name: 'pc', ips: [] }, { id: otherPeer, name: 'pc', ips: [] }], 'pc'))
@@ -137,4 +133,17 @@ test('network cache coalesces requests, expires and rejects a changed receiver',
   route.ProxyProtocol = 2
   config.AllowFunnel = { [original.host]: true }
   assert(!verifyRoute(config, 8090, original.host))
+})
+
+test('only valid browser settings are restored, gain is bounded and timers are optional', () => {
+  assert.deepEqual(normalizePrefs(null), defaults)
+  const restored = normalizePrefs({ theme: 'forest', gain: 35, startMuted: true,
+    limit: -1, wake: 'false', noiseSuppression: false, session: 'old' })
+  assert.deepEqual(restored, { ...defaults, gain: 12, startMuted: true, noiseSuppression: false })
+  assert.equal(normalizePrefs({ gain: -500 }).gain, -12)
+  assert.equal(gainFactor(0), 1)
+  assert(Math.abs(gainFactor(6) - 2) < .01)
+  assert.equal(autoStopAt(6000, 0), Infinity)
+  assert.equal(autoStopAt(6000, 5), 306000)
+  assert.equal(elapsed(60123), '01:00')
 })

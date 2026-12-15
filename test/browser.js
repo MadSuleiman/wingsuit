@@ -7,7 +7,6 @@ for (const engine of (process.env.WEBKIT_ONLY ? [webkit] : [chromium, webkit])) 
   const phone = engine === webkit
   const h = await harness()
   h.access.allow(peer)
-  const code = h.access.issue(peer)
   let browser, page
   const errors = []
   const name = engine.name()
@@ -29,9 +28,16 @@ for (const engine of (process.env.WEBKIT_ONLY ? [webkit] : [chromium, webkit])) 
     // No real microphone permission. Use a constant test signal, leaving
     // the page's actual AudioWorklet, framing, TLS and WebSocket in place.
     await page.addInitScript(() => {
+      const originalNow = Date.now.bind(Date)
+      window.advance = 0
+      Date.now = () => originalNow() + window.advance
       window.requests = 0
       window.stops = 0
-      Object.defineProperty(navigator, 'mediaDevices', { value: { enumerateDevices: async () => [], getUserMedia: async () => {
+      Object.defineProperty(navigator, 'mediaDevices', { value: {
+        getSupportedConstraints: () => ({ noiseSuppression: true, echoCancellation: true, autoGainControl: true }),
+        enumerateDevices: async () => [{ label: 'USB microphone', kind: 'audioinput', deviceId: 'test-input' }],
+        getUserMedia: async ({ audio }) => {
+        window.constraints = audio
         window.requests++
         if (window.deny) throw new DOMException('Not allowed', 'NotAllowedError')
         const track = { enabled: true, stop() { window.stops++ } }
@@ -45,15 +51,77 @@ for (const engine of (process.env.WEBKIT_ONLY ? [webkit] : [chromium, webkit])) 
       }
     })
     await page.goto(h.origin)
-    await page.locator('#code').waitFor()
-    await shot('pair')
-    await page.fill('#code', code)
-    await press('[type=submit]')
-    await page.waitForSelector('#start')
+    await page.waitForSelector('#start:enabled')
+    await page.evaluate(() => localStorage.setItem('micrelay.session', 'legacy'))
     await page.reload()
-    await page.waitForSelector('#start')
+    await page.waitForSelector('#start:enabled')
+    assert.equal(await page.evaluate(() => localStorage.getItem('micrelay.session')), null)
     assert.equal(await page.evaluate(() => window.requests), 0)
+    assert.equal(await page.locator('#code').count(), 0)
+    assert(await page.evaluate(async () => { await document.fonts.ready; return document.fonts.check('16px Bricolage') }))
     await shot('idle')
+    if (phone) {
+      await page.setViewportSize({ width: 320, height: 568 })
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+      await shot('small')
+      await page.setViewportSize({ width: 390, height: 844 })
+    }
+    await press('#settings')
+    await page.waitForSelector('dialog[open]')
+    await shot('settings')
+    await press('.theme label:has(input[value=dark])')
+    await page.waitForSelector('html[data-theme=dark]')
+    await press('#noiseSuppression')
+    await press('#startMuted')
+    await page.selectOption('#limit', '5')
+    await shot('dark-settings')
+    await press('#done')
+    await page.selectOption('#input', 'test-input')
+    await page.evaluate(() => {
+      const range = document.querySelector('#gain')
+      range.value = '6'
+      range.dispatchEvent(new Event('input'))
+    })
+    await page.reload()
+    await page.waitForSelector('#start:enabled')
+    await page.waitForFunction(() => document.querySelector('#input').value === 'test-input')
+    assert.equal(await page.textContent('#gainValue'), '+6 dB')
+    assert.equal(await page.getAttribute('html', 'data-theme'), 'dark')
+    assert.equal(await page.isChecked('#noiseSuppression'), false)
+    assert.equal(await page.isChecked('#startMuted'), true)
+    assert.equal(await page.inputValue('#limit'), '5')
+    await shot('dark')
+    await press('#start')
+    await page.waitForSelector('[data-state=muted]')
+    await sleep(400)
+    assert.equal(h.stats.packets, 0)
+    const constraints = await page.evaluate(() => window.constraints)
+    assert.equal(constraints.noiseSuppression, false)
+    assert.equal(constraints.deviceId.exact, 'test-input')
+    await press('#mute')
+    await page.waitForSelector('[data-state=live]')
+    await sleep(650)
+    assert(h.stats.nonzero > 5)
+    assert(h.stats.maxSample > 15000 && h.stats.maxSample < 17000, 'applied +6 dB gain')
+    await shot('dark-live')
+    await page.evaluate(() => {
+      const range = document.querySelector('#gain')
+      range.value = '-6'
+      range.dispatchEvent(new Event('input'))
+    })
+    await sleep(160)
+    assert(h.stats.lastSample > 3800 && h.stats.lastSample < 4500, 'adjusted live input gain')
+
+    await page.evaluate(() => { window.advance += 301000 })
+    await page.waitForSelector('[data-state=idle]')
+    assert.match(await page.textContent('#notice'), /auto-stop/)
+    await press('#settings')
+    await press('#defaults')
+    await press('#done')
+    assert.equal(await page.textContent('#gainValue'), '0 dB')
+    assert.equal(await page.isChecked('#startMuted'), false)
+    await page.reload()
+    await page.waitForSelector('#start:enabled')
     await page.evaluate(() => { window.deny = true })
     await press('#start')
     await page.waitForSelector('#notice')
@@ -78,15 +146,17 @@ for (const engine of (process.env.WEBKIT_ONLY ? [webkit] : [chromium, webkit])) 
     assert(h.stats.packets > count)
     await press('#stop')
     await sleep(500)
-    assert.equal(h.stats.closed, 1)
+    assert.equal(h.stats.closed, 2)
     assert.equal(await page.evaluate(() => window.stops), 1)
     await press('#start')
     await page.waitForSelector('[data-state=live]')
     h.access.revoke(peer)
-    await page.waitForSelector('#code')
+    await page.waitForSelector('#retry')
     assert.equal(await page.evaluate(() => window.stops), 2)
+    await page.waitForSelector('#connection:not(.online)')
+    assert.equal(await page.isVisible('#start'), false)
     assert.deepEqual(errors, [])
-    console.log(name, 'pair, reload, permission denial, streaming, mute, stop and revoke passed.', h.stats)
+    console.log(name, 'device access, settings, timers, permission denial, live stream, mute, stop and revoke passed.', h.stats)
   } catch (err) {
     if (page) console.error(await page.evaluate(() => [window.requests,window.stops,window.deny]),errors, await page.locator('body').innerText().catch(() => ''))
     throw err

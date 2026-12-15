@@ -1,16 +1,16 @@
 # MicRelay
 
-Use a Windows laptop or an iPhone as the microphone for a remote Mac. Open a private web page, pair the browser once, then press **Start microphone**. Mac apps receive the audio through BlackHole 2ch. Your remote desktop connection stays separate.
+Use a Windows laptop or an iPhone as the microphone for a remote Mac. Approve the device once on the Mac, then open a private web page and press **Start microphone**. Mac apps receive the audio through BlackHole 2ch. Your remote desktop connection stays separate.
 
 <p>
-  <img src="docs/ready.png" alt="Ready to connect" width="30%">
+  <img src="docs/ready.png" alt="Ready to speak in light mode" width="30%">
   <img src="docs/live.png" alt="Live microphone with a level meter and Mute and Stop controls" width="30%">
-  <img src="docs/muted.png" alt="Muted microphone" width="30%">
+  <img src="docs/settings.png" alt="Appearance, audio processing and session settings" width="30%">
 </p>
 
 MicRelay is self-hosted. It starts with an empty allowlist and accepts one sender at a time. Audio stays in memory in MicRelay. Apps that listen to the virtual microphone have their own privacy settings.
 
-**Preview status.** Tested with synthetic input in desktop Chrome and mobile-sized WebKit, a local HTTPS test proxy, and a real macOS launch agent and Tailscale Serve route. Physical Windows and iPhone senders, the installed BlackHole audio path and ChatGPT Skydive still need an end-to-end check.
+**Preview status.** Tested with synthetic input in desktop Chrome and mobile-sized WebKit, a local HTTPS test proxy, and a real macOS launch agent and Tailscale Serve route. The installed receiver also passed a silent stream check against BlackHole 2ch. Test your physical sender and the receiving app together before relying on it.
 
 ## 1. Set up the Mac
 
@@ -41,11 +41,25 @@ micrelay status
 ```
 
 1. Open the HTTPS address shown by `status` on that device, including `:9443`. Use current Chrome or Edge on Windows, or Safari on iPhone. A denied device will get a connection error before the page loads.
-2. Enter the eight-digit code printed by `allow`. It expires after five minutes or five incorrect attempts. Run `micrelay pair travel-laptop` for another code. Each device can have one paired browser. Redeeming a new code ends the old pairing.
-3. Press **Start microphone** and allow microphone access. The input menu can show more devices after the first grant. Stop before switching inputs.
+2. On iPhone, optionally use **Share → Add to Home Screen → Open as Web App → Add**. Launch MicRelay from the icon. Keep Tailscale connected.
+3. Press **Start microphone** and allow microphone access. Every browser on an approved device can connect without a pairing code. The browser may still ask for microphone permission. The input menu can show more devices after the first grant. Stop before switching inputs.
 4. On the Mac, select **BlackHole 2ch** in **System Settings → Sound → Input**. Keep your usual output selected. Speak and check the Mac's input meter. In [Skydive](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac), allow microphone access and switch to Voice. If needed, reopen the listening app after changing inputs.
 
-**Mute** stops sending audio and keeps the connection. **Stop** closes the stream and releases the microphone. On iPhone, leave Safari visible with the screen on. Switching apps or locking the screen can interrupt audio. Screen wake lock is best effort. After a disconnection, press Start again.
+**Mute** stops sending audio and keeps the connection. **Stop** closes the stream and releases the microphone. On iPhone, leave MicRelay visible with the screen on. Switching apps or locking the screen can interrupt audio. Screen wake lock is best effort. After a disconnection, press Start again.
+
+## Adjust the microphone
+
+The input selector and gain slider are on the main screen. Start at 0 dB. To compensate for a quiet or loud mic, adjust the slider while speaking. If **Too loud** appears, reduce gain to avoid clipping.
+
+Open **Settings** for these preferences. They stay in the current browser or Home Screen app and can be reset to defaults.
+
+| Setting | Behavior |
+| --- | --- |
+| Appearance | Follow the system or select light or dark |
+| Noise suppression, echo cancellation, automatic gain control | Ask the browser to apply each supported feature at the next start |
+| Keep screen awake | Request a screen wake lock while connected, where supported |
+| Start muted | Open a session with audio blocked until you press Unmute |
+| Auto-stop | End a new session after 5, 15, 30 or 60 minutes, including muted time. Off by default |
 
 ## Manage the receiver
 
@@ -60,21 +74,21 @@ micrelay status
 | `micrelay run` | Run in Terminal for debugging until Ctrl+C |
 | `micrelay doctor` | Check BlackHole, Tailscale and port availability |
 
-Startup at login is off by default. To upgrade, run `git pull --ff-only`, then `./install.sh` and `micrelay start`. Upgrades stop the receiver and preserve the allowlist. Rerun installation after changing the location of Node.
+Startup at login is off by default. To upgrade, run `git pull --ff-only`, then `./install.sh` and `micrelay start`. Upgrades stop the receiver and preserve the allowlist. Upgrading from browser pairing drops old codes and credentials. Reload existing tabs or reopen the Home Screen app after updating. Rerun installation after changing the location of Node.
 
 ## Access and privacy
 
-- The public repository contains source code. Your URL, pairing state, device IDs and logs stay on the Mac. Never paste `micrelay devices` or unredacted logs into a public issue.
-- MicRelay uses Tailscale Serve, never Funnel. Other tailnet devices with network access may reach the TLS listener. Only approved Tailscale node IDs can load the application. Browser pairing adds a second check for streaming. The Mac and its local processes must be trusted.
+- The public repository contains source code. The Mac keeps its configuration, approved IDs and logs outside the checkout. Never paste `micrelay devices` or unredacted logs into a public issue.
+- MicRelay uses Tailscale Serve, never Funnel. Other tailnet devices with network access may reach the TLS listener. Only approved Tailscale node IDs can load the application. Anyone using an approved device can stream. Trust the Mac, its local processes and the users of each approved device.
 - For a large tailnet, also restrict access to the Mac's TCP port 9443 in your Tailscale policy. [Grants are additive](https://tailscale.com/docs/features/access-control/grants/grants-explained). Review broader existing grants and ACLs before relying on this restriction. MicRelay never edits your policy.
 - HTTPS certificates may publish the Mac's fully qualified hostname in certificate transparency logs. See [Tailscale HTTPS](https://tailscale.com/docs/how-to/set-up-https-certificates).
-- **Forget browser** clears local sign-in and invalidates the credential on the Mac when reachable. Use **revoke** on the Mac to remove the device entirely. A re-enrolled device may have a new ID.
+- Use `micrelay revoke <device>` on the Mac to remove access for all browsers on a device. A re-enrolled device may have a new ID.
 
 See [the design and security notes](docs/design.md) for trust boundaries and failure behavior.
 
 ## Remove everything
 
-Run `micrelay uninstall` or `./uninstall.sh` from the checkout. This stops the service, removes the login item and command link, and deletes the installed app, logs and approvals. The source checkout can be deleted separately. Clear the site's data in the sending browsers to remove any old, now invalid credentials.
+Run `micrelay uninstall` or `./uninstall.sh` from the checkout. This stops the service, removes the login item and command link, and deletes the installed app, logs and approvals. The source checkout can be deleted separately. Clear the site's data in the sending browsers to remove saved preferences.
 
 BlackHole is a shared system driver. Restore your previous input and only remove it if no other app needs it. For a Homebrew installation, use `brew uninstall --cask blackhole-2ch` and follow its restart instructions. For other installations, use [BlackHole's removal instructions](https://github.com/ExistentialAudio/BlackHole#uninstallation-instructions). MicRelay does not remove Tailscale, Parsec or other Serve routes.
 
@@ -97,3 +111,7 @@ npm run test:browser
 ```
 
 Use `USE_CHROME=1 npm run test:browser` to exercise an installed Chrome instead of bundled Chromium. Tests use temporary state, loopback HTTPS, test PCM and no physical microphone. The installer test uses an isolated home and never starts the service. Stop any existing MicRelay service before the installer test, since the launch agent label is per login session.
+
+## Typeface
+
+[Bricolage Grotesque](https://github.com/ateliertriay/bricolage) is served locally under the [SIL Open Font License](web/OFL-BricolageGrotesque.txt).

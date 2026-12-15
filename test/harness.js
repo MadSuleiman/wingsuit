@@ -27,7 +27,7 @@ export async function harness() {
   const key = join(dir, 'key.pem'), cert = join(dir, 'cert.pem')
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
     '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1'], { stdio: 'ignore' })
-  const stats = { opened: 0, packets: 0, closed: 0, flushed: 0, nonzero: 0 }
+  const stats = { opened: 0, packets: 0, closed: 0, flushed: 0, nonzero: 0, maxSample: 0 }
   const peers = new Map([[address, peer], ['100.88.77.67', otherPeer]])
   const options = { ip: address, fail: false }
   const sockets = new Set()
@@ -52,6 +52,8 @@ export async function harness() {
       return {
         write(frame) {
           stats.packets++
+          stats.lastSample = frame.readInt16LE(120)
+          stats.maxSample = Math.max(stats.maxSample, stats.lastSample)
           if (frame.some(b => b !== 0)) stats.nonzero++
         },
         flush() { stats.flushed++ },

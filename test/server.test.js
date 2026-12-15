@@ -10,7 +10,6 @@ async function setup(t) {
   const h = await harness()
   t.after(() => h.close())
   h.access.allow(peer)
-  h.token = h.access.redeem(peer, h.access.issue(peer))
   return h
 }
 
@@ -29,13 +28,13 @@ function http(h, path, headers = {}, body = null) {
   })
 }
 
-function client(h, token = h.token, origin = h.origin) {
+function client(h, command = 'start', origin = h.origin) {
   const socket = new WebSocket('wss://' + h.host + '/stream', { origin, rejectUnauthorized: false })
-  socket.on('open', () => socket.send(token))
+  socket.on('open', () => socket.send(command))
   return socket
 }
 
-test('private pages, origin, host, pairing and wrong-device replay', async t => {
+test('pages, manifest and stream require device approval with no browser secrets', async t => {
   const h = await setup(t)
   const root = await http(h, '/')
   assert.equal(root.status, 200)
@@ -43,16 +42,26 @@ test('private pages, origin, host, pairing and wrong-device replay', async t => 
   assert.match(root.headers['content-security-policy'], /frame-ancestors 'none'/)
   assert.equal((await http(h, '/access.json')).status, 403)
   assert.equal((await http(h, '/', { Host: 'other.test' })).status, 403)
-  const code = h.access.issue(peer)
-  assert.equal((await http(h, '/pair', { Origin: 'https://other.test' }, code)).status, 403)
-  const token = JSON.parse((await http(h, '/pair', {}, code)).data).token
-  assert(h.access.permits(peer, token))
-  assert.equal((await http(h, '/pair', {}, code)).status, 403)
+  const info = await http(h, '/session', {}, '')
+  assert.equal(info.status, 200)
+  assert.deepEqual(JSON.parse(info.data), { busy: false })
+  assert.equal((await http(h, '/pair', {}, '01234567')).status, 404)
+  assert.equal((await http(h, '/forget', {}, '')).status, 404)
+  assert.equal((await http(h, '/session', { Origin: 'https://other.test' }, '')).status, 403)
+  const manifest = await http(h, '/manifest.webmanifest')
+  assert.equal(manifest.headers['content-type'], 'application/manifest+json')
+  assert.equal(JSON.parse(manifest.data).display, 'standalone')
+  for (const { src } of JSON.parse(manifest.data).icons) assert.equal((await http(h, src)).status, 200)
   h.options.ip = '100.88.77.67'
   await assert.rejects(http(h, '/', { 'X-Forwarded-For': address, 'Tailscale-User-Login': 'same-user' }))
-  h.access.allow(otherPeer)
-  assert.equal((await once(client(h, token), 'close'))[0], 4003)
+  await assert.rejects(http(h, '/manifest.webmanifest'))
+  await once(client(h), 'error')
   assert.equal(h.stats.opened, 0)
+  h.access.allow(otherPeer)
+  const allowed = client(h)
+  assert.equal(String((await once(allowed, 'message'))[0]), 'ready')
+  allowed.send('stop')
+  await once(allowed, 'close')
 })
 
 test('no raw HTTP or cross-site WebSocket bypass', async t => {
@@ -62,7 +71,7 @@ test('no raw HTTP or cross-site WebSocket bypass', async t => {
   raw.resume()
   await once(raw, 'close')
   assert.equal(raw.bytesRead, 0)
-  await once(client(h, h.token, 'https://other.test'), 'error')
+  await once(client(h, 'start', 'https://other.test'), 'error')
   assert.equal(h.stats.opened, 0)
 })
 
@@ -102,15 +111,27 @@ test('driver failure, malformed audio and lost network identity release the rece
   assert.equal(h.stats.closed, 3)
 })
 
-test('forget invalidates the browser credential while keeping device approval', async t => {
+test('start muted drops even unsolicited audio until unmute', async t => {
   const h = await setup(t)
-  const auth = { Authorization: 'Bearer ' + h.token }
-  await http(h, '/forget', { Authorization: 'Bearer wrong' }, '')
-  assert(h.access.permits(peer, h.token))
-  const result = await http(h, '/forget', auth, '')
-  assert.equal(result.status, 200)
-  assert(!h.access.permits(peer, h.token))
-  assert.equal(h.access.issue(peer).length, 8)
+  const muted = client(h, 'start-muted')
+  await once(muted, 'message')
+  muted.send(Buffer.alloc(1920, 1))
+  muted.send('ping')
+  await once(muted, 'message')
+  assert.equal(h.stats.packets, 0)
+  muted.send('unmute')
+  muted.send(Buffer.alloc(1920, 1))
+  muted.send('ping')
+  await once(muted, 'message')
+  assert.equal(h.stats.nonzero, 1)
+  muted.send('stop')
+  await once(muted, 'close')
+})
+
+test('stale clients must reload before using the new stream protocol', async t => {
+  const h = await setup(t)
+  assert.equal((await once(client(h, 'old-browser-token'), 'close'))[0], 4000)
+  assert.equal(h.stats.opened, 0)
 })
 
 test('an abrupt browser loss frees the only source for another connection', async t => {
