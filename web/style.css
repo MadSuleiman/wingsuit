@@ -100,9 +100,16 @@ h1, h2 { line-height: 1.15; letter-spacing: -.045em; font-size: 32px; font-weigh
 .summary p { margin-top: 6px; font-size: 16px; color: var(--sub); overflow-wrap: anywhere }
 #clock { font-variant-numeric: tabular-nums; font-weight: 580; color: var(--primary) }
 #clock::before { content: " · "; margin-inline: 3px }
-.actions { margin: 24px 0 }
+.actions { margin: 24px 0 10px }
 .actions button { flex: 1; font-size: 17px; white-space: nowrap; gap: 7px }
 #stop { color: var(--warning); background: var(--warn-bg) }
+#skydive {
+  width: 100%; min-height: 46px; font-size: 16px; background: var(--soft); color: var(--primary);
+  border: 1px solid var(--line); margin-bottom: 20px;
+}
+#skydive svg { width: 19px; height: 19px }
+#skydive:hover:enabled { background: color-mix(in srgb, var(--soft), var(--primary) 8%) }
+#launchNotice { font-size: 14px; color: var(--warning); margin: -8px 0 15px; text-align: center }
 .channels { border-top: 1px solid var(--line); padding-top: 8px }
 .line { min-height: 42px; gap: 12px }
 label { font-size: 16px; font-weight: 545; letter-spacing: -.3px; white-space: nowrap }
@@ -159,7 +166,7 @@ label:has(input:disabled) { color: var(--sub); opacity: .7; cursor: default }
   .destination { padding: 16px 0 }
   h1 { font-size: 29px }
   .dial { width: 86px; height: 86px }
-  .actions { margin-block: 21px }
+  .actions { margin-top: 21px }
   label { font-size: 15px }
   footer { margin-top: 15px }
 }
@@ -170,7 +177,8 @@ label:has(input:disabled) { color: var(--sub); opacity: .7; cursor: default }
   .stage { height: 128px; margin-top: 0 }
   .dial { width: 70px; height: 70px }
   .dial svg { width: 36px; height: 36px }
-  .actions { margin-block: 16px }
+  .actions { margin: 12px 0 8px }
+  #skydive { margin-bottom: 12px; min-height: 44px }
   .destination { padding-block: 12px }
   footer { margin-top: 10px }
 }

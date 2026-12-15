@@ -16,6 +16,10 @@ The application allowlist controls the page and stream. Traffic can still reach 
 
 The page contains no third-party scripts. HTTP responses disable caching, reject embedding and restrict connections to this origin. The web app requires an active connection to the Mac. There is no offline copy of the interface. Browser storage holds preferences, including the selected input ID, and grants no access. Upgrades retain approved node IDs and discard old credential hashes. The client removes the previous browser token on load.
 
+## Skydive launch
+
+A same-origin POST to `/skydive` must come from an approved device, have an empty body and include the explicit action header. With an active stream, its Tailscale node is the only permitted caller. The receiver accepts one launch at a time and enforces a three-second cooldown. It runs the fixed macOS command `/usr/bin/open -b com.openai.sky.dive` through `execFile`. Clients cannot supply an app name, URL, arguments or a prompt. The browser reports request acceptance only and never reads the Mac screen.
+
 ## Audio
 
 The browser requests audio on Start, applies the selected gain and processes one channel in an AudioWorklet, and converts it to 48 kHz signed 16-bit little-endian PCM. Each 20 ms WebSocket frame is 1,920 bytes. The client rejects stale worklet messages and limits the WebSocket queue. Browser audio output stays silent.

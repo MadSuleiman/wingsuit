@@ -11,7 +11,7 @@ const supported = navigator.mediaDevices?.getSupportedConstraints?.()
 const canvas = document.querySelector('canvas')
 const context = canvas.getContext('2d')
 const levels = Array(30).fill(0)
-let session = null, online = false, palette
+let session = null, online = false, palette, launching = false
 el('host').textContent = device
 
 function connection(connected) {
@@ -19,6 +19,7 @@ function connection(connected) {
   el('connection').textContent = connected ? 'Online' : 'Offline'
   el('connection').classList.toggle('online', connected)
   el('retry').hidden = connected
+  el('skydive').disabled = !connected || launching
   el('start').hidden = !!session || !connected
   el('start').disabled = !connected
   if (!session) display('idle')
@@ -47,6 +48,44 @@ async function initialize() {
   } finally { el('retry').disabled = false }
 }
 el('retry').onclick = initialize
+
+// Launching Skydive never requests, stops or unmutes the browser microphone.
+el('skydive').onclick = async () => {
+  if (!online || launching) return
+  launching = true
+  const button = el('skydive')
+  const label = button.querySelector('span')
+  const notice = el('launchNotice')
+  notice.hidden = true
+  button.disabled = true
+  label.textContent = 'Opening Skydive…'
+  try {
+    const res = await fetch('/skydive', {
+      method: 'POST', headers: { 'X-MicRelay-Action': 'open-skydive' },
+      signal: AbortSignal.timeout(8000)
+    })
+    if (res.ok) label.textContent = 'Launch requested'
+    else {
+      notice.textContent = ({
+        403: 'Check this device’s approval on the Mac.',
+        409: 'Another device is using the microphone. Stop its stream first.',
+        429: 'Wait a few seconds before opening Skydive again.',
+        503: 'Open Skydive once from ChatGPT on the Mac, then try again.'
+      })[res.status] || 'Could not open Skydive. Check MicRelay on the Mac.'
+      notice.hidden = false
+    }
+  } catch {
+    notice.textContent = 'No reply from the Mac. Check Skydive there before retrying.'
+    notice.hidden = false
+  } finally {
+    if (!notice.hidden) label.textContent = 'Open Skydive'
+    setTimeout(() => {
+      launching = false
+      button.disabled = !online
+      label.textContent = 'Open Skydive'
+    }, 3000)
+  }
+}
 
 async function listInputs() {
   try {

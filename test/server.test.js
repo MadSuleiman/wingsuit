@@ -148,3 +148,63 @@ test('an abrupt browser loss frees the only source for another connection', asyn
   await once(next, 'close')
   assert.equal(h.stats.closed, 2)
 })
+
+const launchHeaders = { 'X-MicRelay-Action': 'open-skydive' }
+
+test('the Skydive action has one fixed launch target and no shell', async () => {
+  const { openSkydive } = await import('../lib/skydive.js')
+  let call
+  await openSkydive((...args) => { call = args })
+  assert.equal(call[0], '/usr/bin/open')
+  assert.deepEqual(call[1], ['-b', 'com.openai.sky.dive'])
+  assert(!call[2].shell)
+  assert(call[2].timeout > 0)
+})
+
+test('Skydive requires device approval, exact origin and an explicit empty action', async t => {
+  const h = await setup(t)
+  assert.equal((await http(h, '/skydive', launchHeaders)).status, 403)
+  assert.equal((await http(h, '/skydive', {}, '')).status, 400)
+  assert.equal((await http(h, '/skydive', launchHeaders, 'unexpected')).status, 400)
+  assert.equal((await http(h, '/skydive?extra=1', launchHeaders, '')).status, 404)
+  for (const Origin of ['null', '', 'https://example.org']) {
+    assert.equal((await http(h, '/skydive', { ...launchHeaders, Origin }, '')).status, 403)
+  }
+  h.options.ip = '100.88.77.67'
+  await assert.rejects(http(h, '/skydive', launchHeaders, ''))
+  assert.equal(h.stats.launches, 0)
+  h.options.ip = address
+  assert.equal((await http(h, '/skydive', launchHeaders, '')).status, 200)
+  assert.equal((await http(h, '/skydive', launchHeaders, '')).status, 429)
+  assert.equal(h.stats.launches, 1)
+  assert(!h.server.active)
+  h.access.revoke(peer)
+  await assert.rejects(http(h, '/skydive', launchHeaders, ''))
+})
+
+test('only the sending device can open Skydive during its stream, with no audio changes', async t => {
+  const h = await setup(t)
+  h.access.allow(otherPeer)
+  const stream = client(h, 'start-muted')
+  await once(stream, 'message')
+  h.options.ip = '100.88.77.67'
+  assert.equal((await http(h, '/skydive', launchHeaders, '')).status, 409)
+  h.options.ip = address
+  assert.equal((await http(h, '/skydive', launchHeaders, '')).status, 200)
+  assert.equal(h.stats.launches, 1)
+  stream.send(Buffer.alloc(1920, 1))
+  stream.send('ping')
+  await once(stream, 'message')
+  assert.equal(h.stats.packets, 0)
+  assert(h.server.active)
+  stream.send('stop')
+  await once(stream, 'close')
+})
+
+test('Skydive launch failures do not disclose local details', async t => {
+  const h = await setup(t)
+  h.options.failLaunch = true
+  const response = await http(h, '/skydive', launchHeaders, '')
+  assert.equal(response.status, 503)
+  assert.equal(response.data, '{}')
+})

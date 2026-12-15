@@ -47,6 +47,14 @@ micrelay status
 
 **Mute** stops sending audio and keeps the connection. **Stop** closes the stream and releases the microphone. On iPhone, leave MicRelay visible with the screen on. Switching apps or locking the screen can interrupt audio. Screen wake lock is best effort. After a disconnection, press Start again.
 
+## Open ChatGPT Skydive on the Mac
+
+Complete [Skydive setup](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) in ChatGPT on the Mac first. Tap **Open Skydive** below the microphone controls to ask macOS to open the registered Skydive app. For voice use, press **Start microphone** first. The Skydive button also works with the browser microphone off or muted.
+
+**Launch requested** means macOS accepted the request. Check the Mac for the overlay, Voice mode and any permission prompts. Skydive handles its own screen access, listening and usage limits. Stopping MicRelay ends the microphone stream. Stop Skydive separately on the Mac.
+
+Any approved device can request a launch when idle. While a microphone is connected, only its device can request a launch.
+
 ## Adjust the microphone
 
 The input selector and gain slider are on the main screen. Start at 0 dB. To compensate for a quiet or loud mic, adjust the slider while speaking. If **Too loud** appears, reduce gain to avoid clipping.
