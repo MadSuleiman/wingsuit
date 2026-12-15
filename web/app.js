@@ -1,3 +1,4 @@
+import { Fleet, request } from './fleet.js'
 import { defaults, filters, loadPrefs, savePrefs, gainFactor, autoStopAt, elapsed } from './preferences.js'
 
 const el = id => document.getElementById(id)
@@ -11,81 +12,234 @@ const supported = navigator.mediaDevices?.getSupportedConstraints?.()
 const canvas = document.querySelector('canvas')
 const context = canvas.getContext('2d')
 const levels = Array(30).fill(0)
-let session = null, online = false, palette, launching = false
-el('host').textContent = device
+let session = null, online = false, palette
+const home = location.host
+const macName = host => host === home ? device : host.split('.')[0]
+const compact = matchMedia('(max-width: 779px)')
+const rows = new Map()
+const selected = new Set([home])
+const tasks = new Map()
+const skyResults = new Map()
+let checking = false
+const channels = document.querySelector('.channels')
+const macPanel = el('macs')
+function layout() {
+  if (el('picker').open) el('picker').close()
+  el(compact.matches ? 'mobileInput' : 'inputSlot').append(channels)
+  el(compact.matches ? 'mobileMacs' : 'macSlot').append(macPanel)
+}
+layout()
+compact.addEventListener('change', layout)
+el('choose').onclick = () => el('picker').showModal()
+el('applyMacs').onclick = () => el('picker').close()
+el('setup').onclick = () => el('instructions').showModal()
+el('closeHelp').onclick = () => el('instructions').close()
+el('homeName').textContent = device
+el('otherCommands').textContent = 'wingsuit allow SENDER\nwingsuit link ' + device + '\nwingsuit start'
+
+function setStatus(host, state, reason) {
+  const row = rows.get(host)
+  if (!row) return
+  row.item.dataset.route = state
+  row.state.textContent = reason || ({
+    connecting: 'Connecting…', connected: 'Waiting for audio', live: 'Receiving audio',
+    muted: 'Muted', idle: 'Ready', busy: 'Busy', failed: 'Unavailable', checking: 'Checking…'
+  })[state]
+  if (state === 'failed') message(macName(host) + ' · ' + row.state.textContent)
+}
+
+function targetLabel(hosts) {
+  if (hosts.size === 1) return macName([...hosts][0])
+  return hosts.size + ' Macs'
+}
+
+function syncSelection() {
+  el('host').textContent = targetLabel(selected)
+  el('all').hidden = rows.size < 2
+  el('all').disabled = rows.size === selected.size
+  for (const [host, row] of rows) {
+    row.check.checked = selected.has(host)
+    row.check.disabled = selected.size === 1 && selected.has(host)
+    row.only.hidden = rows.size < 2
+    row.only.disabled = row.check.disabled
+  }
+  if (session?.state === 'live') {
+    const live = new Set([...session.fleet.routes].filter(([, link]) => link.receiving).map(([h]) => h))
+    el('caption').textContent = live.size ? 'Streaming to ' + targetLabel(live) : 'Waiting for a Mac…'
+  }
+  showResults()
+  actions()
+}
+
+function choose(hosts) {
+  if (!hosts.length) return
+  message()
+  selected.clear()
+  for (const h of hosts) selected.add(h)
+  if (session?.fleet) {
+    session.pendingStart.clear()
+    session.fleet.route(selected, session.state === 'muted' || (session.state === 'starting' && session.startMuted))
+  }
+  syncSelection()
+}
+
+function addMac(host) {
+  if (rows.has(host)) return
+  const item = document.createElement('div')
+  item.className = 'receiver'
+  const label = document.createElement('label')
+  const check = document.createElement('input')
+  check.type = 'checkbox'
+  check.setAttribute('aria-label', 'Send to ' + macName(host))
+  check.onchange = () => choose(check.checked ? [...selected, host] : [...selected].filter(h => h !== host))
+  const text = document.createElement('span')
+  const name = document.createElement('strong')
+  name.textContent = macName(host)
+  const state = document.createElement('small')
+  text.append(name, state)
+  label.append(check, text)
+  const only = document.createElement('button')
+  only.textContent = 'Only'
+  only.className = 'ghost'
+  only.setAttribute('aria-label', 'Only ' + macName(host))
+  only.onclick = () => { choose([host]); if (el('picker').open) el('picker').close() }
+  item.append(label, only)
+  rows.set(host, { item, check, only, state })
+  el('destinations').append(item)
+  setStatus(host, 'checking')
+}
+el('all').onclick = () => choose([...rows.keys()])
 
 function connection(connected) {
   online = connected
   el('connection').textContent = connected ? 'Online' : 'Offline'
   el('connection').classList.toggle('online', connected)
   el('retry').hidden = connected
-  el('skydive').disabled = !connected || launching
-  el('start').hidden = !!session || !connected
   el('start').disabled = !connected
   if (!session) display('idle')
+  actions()
 }
-
 function message(text = '') {
   el('notice').textContent = text
   el('notice').hidden = !text
 }
 
 async function initialize() {
+  if (checking) return
+  checking = true
   message()
-  el('retry').disabled = true
+  el('retry').disabled = el('refresh').disabled = true
   try {
-    const res = await fetch('/session', { method: 'POST', signal: AbortSignal.timeout(8000) })
-    if (!res.ok) throw Error()
-    const result = await res.json()
-    if (session) return
-    connection(true)
-    if (result.busy) message('Another microphone is connected. Stop it before starting here.')
-    listInputs()
-  } catch {
-    if (session) return
-    connection(false)
-    message('Cannot reach this Mac. Check Tailscale and your device approval, then reconnect.')
-  } finally { el('retry').disabled = false }
-}
-el('retry').onclick = initialize
-
-// Launching Skydive never requests, stops or unmutes the browser microphone.
-el('skydive').onclick = async () => {
-  if (!online || launching) return
-  launching = true
-  const button = el('skydive')
-  const label = button.querySelector('span')
-  const notice = el('launchNotice')
-  notice.hidden = true
-  button.disabled = true
-  label.textContent = 'Opening Skydive…'
-  try {
-    const res = await fetch('/skydive', {
-      method: 'POST', headers: { 'X-MicRelay-Action': 'open-skydive' },
-      signal: AbortSignal.timeout(8000)
-    })
-    if (res.ok) label.textContent = 'Launch requested'
-    else {
-      notice.textContent = ({
-        403: 'Check this device’s approval on the Mac.',
-        409: 'Another device is using the microphone. Stop its stream first.',
-        429: 'Wait a few seconds before opening Skydive again.',
-        503: 'Open Skydive once from ChatGPT on the Mac, then try again.'
-      })[res.status] || 'Could not open Skydive. Check MicRelay on the Mac.'
-      notice.hidden = false
+    const result = await request(home)
+    const hosts = new Set([home, ...result.receivers])
+    if (rows.size && [...hosts].some(host => !rows.has(host))) {
+      if (!session) return location.reload()
+      message('Reload after stopping the microphone to include newly linked Macs.')
     }
+    for (const host of rows.keys()) {
+      if (hosts.has(host)) continue
+      rows.get(host).item.remove()
+      rows.delete(host)
+      selected.delete(host)
+      skyResults.delete(host)
+    }
+    if (!selected.size) {
+      if (session) stop('The selected Mac was unlinked.')
+      selected.add(home)
+    } else if (session?.fleet) session.fleet.route(selected, session.fleet.muted)
+    for (const host of hosts) addMac(host)
+    connection(true)
+    syncSelection()
+    listInputs()
+    await Promise.all([...hosts].map(async host => {
+      if (session?.fleet?.routes.has(host)) return
+      setStatus(host, 'checking')
+      try {
+        const status = host === home ? result : await request(host)
+        if (!session?.fleet?.routes.has(host)) setStatus(host, status.busy ? 'busy' : 'idle')
+      } catch {
+        if (!session?.fleet?.routes.has(host)) setStatus(host, 'failed', 'Check link or network')
+      }
+    }))
   } catch {
-    notice.textContent = 'No reply from the Mac. Check Skydive there before retrying.'
-    notice.hidden = false
+    if (!session) connection(false)
+    message('Cannot reach this Mac. Check Tailscale and device approval, then reconnect.')
   } finally {
-    if (!notice.hidden) label.textContent = 'Open Skydive'
-    setTimeout(() => {
-      launching = false
-      button.disabled = !online
-      label.textContent = 'Open Skydive'
-    }, 3000)
+    checking = false
+    el('retry').disabled = el('refresh').disabled = false
   }
 }
+el('retry').onclick = el('refresh').onclick = initialize
+
+const skyStates = {
+  closed: 'Skydive is closed.', closing: 'Quit requested. Check the Mac for prompts.',
+  listening: 'Skydive voice is on.',
+  background: 'Skydive is in the background. Open it and check Voice mode on the Mac.',
+  opened: 'Launch requested.',
+  idle: 'Skydive voice is off.',
+  unknown: 'Input unconfirmed. Check Voice mode on the Mac.',
+  cancelled: 'Audio stopped before Voice mode could start.',
+  permission: 'Run wingsuit permissions on this Mac, or press ⌘D in Skydive.'
+}
+function showResults() {
+  const notice = el('launchNotice')
+  notice.textContent = [...selected].filter(h => skyResults.has(h)).map(h =>
+    (selected.size > 1 ? macName(h) + ' · ' : '') + skyResults.get(h)).join('\n')
+  notice.hidden = !notice.textContent
+}
+
+function actions() {
+  const pending = [...selected].some(h => tasks.has(h))
+  for (const id of ['skydive','quit','voiceOff','skyStatus']) el(id).disabled = !online || pending
+  el('voiceOn').hidden = session?.state !== 'live'
+  el('voiceOn').disabled = !online || pending || ![...selected].every(h => session?.fleet?.routes.get(h)?.receiving)
+  el('fly').disabled = !online || pending || session?.state === 'starting'
+  el('fly').hidden = !online || !!session
+}
+
+async function skydive(host, action) {
+  if (tasks.has(host)) return
+  const release = Date.now() + (action === 'open' ? 2100 : 700)
+  tasks.set(host, action)
+  skyResults.set(host, action === 'start' ? 'Starting Skydive…' : 'Contacting Mac…')
+  actions()
+  showResults()
+  try {
+    const result = await request(host, action)
+    skyResults.set(host, skyStates[result.state] || 'Check Skydive on the Mac.')
+  } catch (error) {
+    skyResults.set(host, error instanceof TypeError ? 'Unavailable. Check the dashboard link and sender approval.' : error.message)
+  } finally {
+    showResults()
+    setTimeout(() => {
+      tasks.delete(host)
+      actions()
+    }, Math.max(0, release - Date.now()))
+  }
+}
+
+function command(action) {
+  if (!online) return
+  for (const host of selected) skydive(host, action)
+}
+el('skydive').onclick = () => command('open')
+el('voiceOn').onclick = () => command('start')
+el('voiceOff').onclick = () => command('voice-off')
+el('quit').onclick = () => {
+  // A native confirm blocks audio events. Keep streaming while the user decides.
+  const targets = [...selected]
+  el('quitTargets').textContent = targets.map(macName).join(', ')
+  el('confirmQuit').onclick = () => {
+    el('quitDialog').close()
+    if (!online || targets.length !== selected.size || targets.some(h => !selected.has(h))) {
+      return message('Your destinations changed. Check the selected Macs before quitting.')
+    }
+    command('close')
+  }
+  el('quitDialog').showModal()
+}
+el('cancelQuit').onclick = () => el('quitDialog').close()
+el('skyStatus').onclick = () => command('status')
 
 async function listInputs() {
   try {
@@ -101,7 +255,48 @@ async function listInputs() {
   } catch { /* Some browsers hide inputs until permission is granted. */ }
 }
 navigator.mediaDevices?.addEventListener?.('devicechange', listInputs)
-el('input').onchange = () => { prefs.input = el('input').value; savePrefs(prefs) }
+function constraints(id) {
+  const audio = { channelCount: 1 }
+  if (id) audio.deviceId = { exact: id }
+  for (const name of filters) if (!el(name).disabled) audio[name] = prefs[name]
+  return { audio }
+}
+
+function useTrack(s, stream) {
+  const source = s.ctx.createMediaStreamSource(stream)
+  const track = stream.getAudioTracks()[0]
+  track.enabled = s.state !== 'muted'
+  source.connect(s.gain)
+  s.source.disconnect()
+  s.track.onended = null
+  s.stream.getTracks().forEach(t => t.stop())
+  Object.assign(s, { stream, track, source })
+  track.onended = () => { if (session === s) stop('Microphone disconnected.') }
+}
+
+el('input').onchange = async () => {
+  const s = session, id = el('input').value
+  if (s) {
+    let stream
+    el('input').disabled = true
+    s.swapping = true
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints(id))
+      if (s !== session) { stream.getTracks().forEach(t => t.stop()); return }
+      useTrack(s, stream)
+    } catch {
+      stream?.getTracks().forEach(t => t.stop())
+      if (s === session) message('Could not switch inputs. Check the selected microphone.')
+      el('input').value = prefs.input
+      return
+    } finally {
+      s.swapping = false
+      el('input').disabled = session?.state === 'starting'
+    }
+  }
+  prefs.input = id
+  savePrefs(prefs)
+}
 
 function meter(peak = 0) {
   const live = session?.state === 'live'
@@ -200,17 +395,18 @@ el('prefs').onchange = event => {
   applySettings()
 }
 el('defaults').onclick = () => {
-  Object.assign(prefs, defaults)
+  Object.assign(prefs, defaults, session ? { input: prefs.input } : {})
   savePrefs(prefs)
   applySettings()
   listInputs()
 }
 
 function updateHint() {
-  const next = prefs.startMuted ? 'Start muted' : 'Start microphone'
+  const next = prefs.startMuted ? 'Mic only · muted' : 'Mic only'
+  el('fly').querySelector('span').textContent = prefs.startMuted ? 'Skydive + muted mic' : 'Start Skydive + mic'
   el('start').querySelector('span').textContent = next
   const note = session?.wakeFailed ? 'Screen wake lock unavailable. Keep your screen on.' :
-    ios ? 'Keep MicRelay open and the screen on while using your mic.' : ''
+    ios ? 'Keep Wingsuit open and the screen on while using your mic.' : ''
   el('wakeNote').textContent = note
 }
 
@@ -230,7 +426,7 @@ function display(state) {
   el('state').textContent = title
   el('caption').textContent = caption
   el('hero').setAttribute('href', muted ? '#muted' : '#mic')
-  el('input').disabled = state !== 'idle'
+  el('input').disabled = state === 'starting' || !!session?.swapping
   el('start').hidden = state !== 'idle' || !online
   el('stop').hidden = state === 'idle'
   el('mute').hidden = state === 'idle' || state === 'starting'
@@ -238,6 +434,7 @@ function display(state) {
   el('mute').querySelector('use').setAttribute('href', muted ? '#mic' : '#muted')
   el('clock').hidden = state === 'idle' || state === 'starting'
   updateHint()
+  syncSelection()
   meter()
 }
 
@@ -276,8 +473,7 @@ function stop(reason = '') {
     s.node?.port.close()
     s.ctx?.close().catch(() => {})
     s.lock?.release().catch(() => {})
-    if (s.socket?.readyState === WebSocket.OPEN) s.socket.send('stop')
-    s.socket?.close()
+    s.fleet?.stop()
   }
   display('idle')
   message(reason)
@@ -288,15 +484,11 @@ function monitor(s) {
   const now = Date.now()
   if (now >= s.until) return stop('Session ended at your auto-stop limit.')
   el('clock').textContent = elapsed(now - s.started)
-  if (now - s.lastReply > 8000) {
-    connection(false)
-    return stop('Connection lost. Check Tailscale and reconnect.')
-  }
   if (s.state === 'live' && now - s.lastAudio > 4000) {
     return stop('Microphone interrupted. Return to this page and start again.')
   }
-  if (s.socket.readyState === WebSocket.OPEN && now - s.lastPing >= 2000) {
-    s.socket.send('ping')
+  if (now - s.lastPing >= 2000) {
+    s.fleet.ping(now)
     s.lastPing = now
   }
 }
@@ -310,7 +502,7 @@ function begin(s) {
   display(s.startMuted ? 'muted' : 'live')
   wake()
   s.node.port.onmessage = ({ data }) => {
-    if (session !== s || s.state !== 'live' || s.socket.readyState !== WebSocket.OPEN) return
+    if (session !== s || s.state !== 'live') return
     if (s.ctx.currentTime - data.at > .2) return
     const now = Date.now()
     if (now >= s.until) return monitor(s)
@@ -323,7 +515,7 @@ function begin(s) {
       meter(data.peak)
       s.lastPaint = now
     }
-    if (s.socket.bufferedAmount < 9600) s.socket.send(data.pcm)
+    s.fleet.write(data.pcm)
   }
   s.node.port.postMessage(s.startMuted)
   s.source.connect(s.gain).connect(s.node).connect(s.ctx.destination)
@@ -331,10 +523,12 @@ function begin(s) {
   s.watch = setInterval(() => monitor(s), 1000)
 }
 
-async function start() {
+async function start(withSkydive) {
   if (session || !online) return
   message()
-  const s = session = { startMuted: prefs.startMuted, limit: prefs.limit }
+  skyResults.clear()
+  const s = session = { startMuted: prefs.startMuted, limit: prefs.limit,
+    pendingStart: new Set(withSkydive ? selected : []) }
   display('starting')
   s.startup = setTimeout(() => { if (s === session) stop('Connection timed out. Try starting again.') }, 30000)
   try {
@@ -343,10 +537,7 @@ async function start() {
     }
     s.ctx = new AudioContext({ latencyHint: 'interactive' })
     const resumed = s.ctx.resume().then(() => true, () => false)
-    const audio = { channelCount: 1 }
-    if (prefs.input) audio.deviceId = { exact: prefs.input }
-    for (const name of filters) if (!el(name).disabled) audio[name] = prefs[name]
-    const stream = await navigator.mediaDevices.getUserMedia({ audio })
+    const stream = await navigator.mediaDevices.getUserMedia(constraints(prefs.input))
     if (s !== session) { stream.getTracks().forEach(t => t.stop()); return }
     s.stream = stream
     s.track = stream.getAudioTracks()[0]
@@ -361,20 +552,36 @@ async function start() {
     s.gain.gain.value = gainFactor(prefs.gain)
     s.node = new AudioWorkletNode(s.ctx, 'capture', { channelCount: 1, channelCountMode: 'explicit' })
     s.node.onprocessorerror = () => { if (s === session) stop('Audio processing stopped. Try starting again.') }
-    const socket = s.socket = new WebSocket('wss://' + location.host + '/stream')
-    socket.onopen = () => { if (s === session) socket.send(s.startMuted ? 'start-muted' : 'start') }
-    socket.onclose = event => {
-      if (s !== session) return
-      if (event.code === 4003 || event.code === 1006) connection(false)
-      stop(event.reason || 'Connection lost. Check Tailscale and device approval, then reconnect.')
-    }
-    socket.onmessage = ({ data }) => {
-      if (s !== session) return
-      s.lastReply = Date.now()
-      if (data === 'ready' && s.state === 'starting') {
-        try { begin(s) } catch { stop('Could not start audio processing.') }
+    s.fleet = new Fleet({
+      onChange(host, state, reason) {
+        setStatus(host, state, reason)
+        if (s !== session) return
+        if (state === 'failed') {
+          s.pendingStart.delete(host)
+          // Refresh or an unrelated selection must not resume a dropped route.
+          // Keep a final failed destination for an explicit mic restart only.
+          if (selected.size > 1) selected.delete(host)
+        }
+        syncSelection()
+      },
+      onEmpty(reason) {
+        if (s !== session) return
+        connection(false)
+        stop(reason)
+      },
+      onReady(host) {
+        if (s !== session) return
+        if (!s.started) {
+          try { begin(s) } catch { stop('Could not start audio processing.'); return }
+        }
+        // A deliberately muted start must never turn Voice on automatically.
+        if (s.startMuted && s.pendingStart.delete(host)) skydive(host, 'open')
+      },
+      onAudio(host) {
+        if (s === session && s.pendingStart.delete(host)) skydive(host, 'start')
       }
-    }
+    })
+    s.fleet.route(selected, s.startMuted)
   } catch (err) {
     if (s !== session) return
     if (err.name === 'NotAllowedError') return stop('Allow microphone access in your browser settings, then try again.')
@@ -385,24 +592,26 @@ async function start() {
   }
 }
 
-el('start').onclick = start
+el('start').onclick = () => start(false)
+el('fly').onclick = () => start(true)
 el('stop').onclick = () => stop()
 el('mute').onclick = () => {
   const s = session
-  if (s?.socket?.readyState !== WebSocket.OPEN) return
+  if (!s?.fleet || !s.started) return
   const mute = s.state === 'live'
   s.track.enabled = !mute
   s.node.port.postMessage(mute)
-  s.socket.send(mute ? 'mute' : 'unmute')
+  if (mute) s.pendingStart.clear()
+  s.fleet.mute(mute)
   s.lastAudio = Date.now()
   display(mute ? 'muted' : 'live')
 }
-window.addEventListener('pagehide', () => stop())
+window.addEventListener('pagehide', () => { el('quitDialog').close(); stop() })
 window.addEventListener('pageshow', e => { if (e.persisted) initialize() })
 window.addEventListener('offline', () => { connection(false); stop('Network disconnected.') })
 window.addEventListener('online', () => { if (!session) initialize() })
 document.addEventListener('visibilitychange', () => {
-  if (ios && document.hidden && session) stop('MicRelay left the foreground. Tap Start to resume.')
+  if (ios && document.hidden && session) stop('Wingsuit left the foreground. Tap Start to resume.')
   if (!document.hidden && session) wake()
 })
 applySettings()

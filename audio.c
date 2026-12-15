@@ -1,4 +1,4 @@
-// MicRelay's only output target is the two-channel BlackHole loopback device.
+// Wingsuit's only output target is the two-channel BlackHole loopback device.
 // The stdin thread produces PCM. The real-time callback consumes it without
 // blocking, allocating, logging, or talking to Core Audio's property system.
 #include <AudioToolbox/AudioToolbox.h>
@@ -185,7 +185,13 @@ int main(int argc, char **argv) {
     if (argc == 2 && strcmp(argv[1], "--self-test") == 0) return selftest();
     if (setup()) return 1;
     if (argc == 2 && strcmp(argv[1], "--check") == 0) {
-        puts("BlackHole 2ch is available.");
+        AudioObjectPropertyAddress key = { kAudioHardwarePropertyDefaultInputDevice,
+            kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain };
+        AudioDeviceID input = kAudioObjectUnknown;
+        UInt32 size = sizeof(input);
+        OSStatus result = AudioObjectGetPropertyData(kAudioObjectSystemObject, &key, 0, NULL, &size, &input);
+        if (result == noErr && input == target) puts("BlackHole 2ch is the default input.");
+        else puts("BlackHole 2ch is available. Select it in Sound → Input or in your receiving app.");
         return 0;
     }
     CHECK(AudioOutputUnitStart(unit));

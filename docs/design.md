@@ -1,37 +1,46 @@
-# Design and security notes
+# Wingsuit architecture
 
-## Connection path
+## One capture, independent destinations
 
-1. The sender opens the Mac's Tailscale DNS name over HTTPS on port 9443. A foreground Tailscale Serve process terminates TLS and forwards TCP to a randomly assigned IPv4 loopback port.
-2. Before announcing readiness, the service verifies the foreground route, port, TLS hostname, PROXY version and local target. It refuses existing routes on the dedicated port. Ending this Serve process removes its session. No global Serve reset is used.
-3. The application requires a binary PROXY v2 TCP header. It looks up the source address in the local Tailscale network map, checks the stable peer ID against the private allowlist, and repeats authorization for HTTP and WebSocket requests. HTTP forwarding headers are ignored. Ambiguous or expired identities fail closed.
-4. Only the local CLI can add or revoke devices. Each approved device can open the page in multiple browsers. No browser credential is required. Both a matching HTTP host and an exact same-origin WebSocket handshake are required. The first stream message selects a live or muted start.
-5. A valid stream occupies the only sender slot. The server rechecks the local approval and device identity every second. The network map refreshes on demand and during streams, with a five-second cache and a twelve-second maximum age. Lookup failure, hostname change, revocation or an expired connection ends the stream.
+```text
+                      same browser tab
+             physical input → gain → AudioWorklet
+                                  │
+           ┌──────────────────────┼──────────────────────┐
+       secure WS              secure WS              secure WS
+        Mac mini              MacBook Air            studio Mac
+           │                      │                      │
+     BlackHole 2ch          BlackHole 2ch           BlackHole 2ch
+           │                      │                      │
+        Skydive                Skydive              another app
+```
 
-## Trust boundaries
+The first Mac serves the dashboard and advertises explicitly linked receivers. The sender connects directly to each destination over Tailscale. The dashboard Mac never forwards traffic for another receiver. Each destination gets an independent WebSocket, a bounded queue, its own ready and first-frame acknowledgements, and a heartbeat. A busy or disconnected destination does not end working streams. When the last route is lost, the tab releases the input. Browser preferences persist per origin. The microphone and the list of live destinations never resume automatically after opening a fresh page.
 
-Trust the Mac, its local users and processes, Tailscale, and all users of approved devices. A loopback service cannot independently authenticate the author of a PROXY header. Local processes can impersonate a peer at that layer. Protect remote desktop access and use a dedicated Mac account on shared hosts.
+Input selection acquires a new track before releasing the previous one. The same audio graph continues feeding existing routes. An AudioWorklet converts the mono samples to 48 kHz signed 16-bit little-endian PCM. Each 20 ms frame carries 1,920 bytes, about 0.77 Mbit/s per destination before protocol overhead. The browser skips old frames and skips individual congested sockets. Browser audio output stays silent.
 
-The application allowlist controls the page and stream. Traffic can still reach Tailscale's listener if network policy permits. To narrow the network boundary, test that an intended device can reach this Mac on TCP 9443 and that an unrelated device cannot. Keep remote desktop access intact. Do not replace a shared tailnet policy with a standalone example.
+The Node server forwards frames over stdin to a native Core Audio helper. The helper targets only the two-channel BlackHole UID and duplicates mono into stereo at the current device rate. A single-producer ring holds up to 160 ms with a 60 ms initial target. Its real-time callback avoids I/O and allocation. Mute instructs the receiver to discard queued packets. The browser disables the track and worklet while muted. On stop or loss of the route, the helper exits. Audio is never written to a recording. Separate Mac clocks and network paths mean output is not sample-synchronized.
 
-The page contains no third-party scripts. HTTP responses disable caching, reject embedding and restrict connections to this origin. The web app requires an active connection to the Mac. There is no offline copy of the interface. Browser storage holds preferences, including the selected input ID, and grants no access. Upgrades retain approved node IDs and discard old credential hashes. The client removes the previous browser token on load.
+## Admission and linking
 
-## Skydive launch
+1. Tailscale Serve terminates HTTPS on TCP 9443 and forwards to an ephemeral IPv4 loopback port with PROXY v2. Before advertising readiness, Wingsuit verifies the foreground route, hostname, protocol version and local target. It refuses port conflicts. Stopping the child removes that session without a global reset.
+2. The receiver requires a PROXY v2 TCP address and resolves it to a unique unexpired node ID in the current network map. Browser forwarding headers are ignored. The local sender list is checked before pages, controls and streams. The server rechecks live senders at one-second intervals. The shared network snapshot has a five-second refresh interval and a twelve-second maximum age. A changed receiver identity or missing lookup fails closed.
+3. Separate Mac links bind stable node IDs to current same-tailnet Mac DNS names. The dashboard’s content security policy lists those exact HTTPS and WSS endpoints. Cross-origin API reads and controls require an explicitly linked origin. A remote dashboard cannot request the receiver's roster. Browser origins do not establish the identity of a sender. Every target independently checks the sender against its own allowlist.
+4. The receiver admits one sender at a time. A stream begins with an explicit live or muted command. Incoming PCM is ignored until unmuted. The first accepted frame generates a receiving acknowledgement. A new connection cannot displace an existing one.
+5. All access changes are made through the local CLI. Upgrade from MicRelay retains explicit approvals, discards former pairing hashes and migrates audio preferences the next time a browser loads.
 
-A same-origin POST to `/skydive` must come from an approved device, have an empty body and include the explicit action header. With an active stream, its Tailscale node is the only permitted caller. The receiver accepts one launch at a time and enforces a three-second cooldown. It runs the fixed macOS command `/usr/bin/open -b com.openai.sky.dive` through `execFile`. Clients cannot supply an app name, URL, arguments or a prompt. The browser reports request acceptance only and never reads the Mac screen.
+## Skydive
 
-## Audio
+The local controller accepts only named actions with a fixed POST route, an exact trusted origin, an empty request body and an explicit action header. It serializes requests and enforces a cooldown. During a stream, the current sender device owns the controls. The combined action additionally requires confirmed unmuted audio and rechecks stream validity before pressing the voice button.
 
-The browser requests audio on Start, applies the selected gain and processes one channel in an AudioWorklet, and converts it to 48 kHz signed 16-bit little-endian PCM. Each 20 ms WebSocket frame is 1,920 bytes. The client rejects stale worklet messages and limits the WebSocket queue. Browser audio output stays silent.
+Wingsuit asks Launch Services for the registered Skydive bundle. If a cold launch starts a background process it can request a second open. The separately built Wingsuit Controls app uses Accessibility to inspect buttons in the Skydive launcher. It recognizes explicit English controls to speak, mute or unmute. Voice on and off each request a specific state. The helper checks before pressing and leaves unknown controls alone. A mute cancels a pending voice start even if the sender immediately unmutes. Quit requests normal application termination. ChatGPT may restore an idle companion process later.
 
-The Node server passes frames to a small Core Audio process over stdin. The receiver targets only the BlackHole 2ch UID. It duplicates mono into stereo and adapts to the current device rate. A single-producer ring buffers up to 160 ms with a 60 ms initial target. Its real-time callback does no I/O or allocation. Mute discards buffered audio. A muted start disables capture on the browser track, silences the worklet and instructs the server to drop incoming frames until Unmute. The receiver exits on loss of the route, and a new session starts with a fresh buffer. MicRelay does not write PCM to disk.
-
-The page requires an explicit restart after interruption. An iPhone that leaves the foreground ends the session when Safari delivers the visibility event. If a tab disappears without notice, the server releases the source after its timeout. Browser and network buffers affect end-to-end latency.
+The local permission prompt is accessible from the CLI only. The HTTP interface accepts no arbitrary command line, AppleScript, key sequence, PID or prompt. The helper sends back a short state string through a temporary user-only file. Skydive’s own UI reflects a requested listening state. Speech recognition and actions inside ChatGPT are outside Wingsuit’s control.
 
 ## Installed files
 
-- `~/.local/bin/micrelay` links to the installed launcher.
-- `~/Library/Application Support/MicRelay/` holds the app, its private access file, service state and logs. The installer stages a production-only copy and compiles the receiver locally.
-- `~/Library/LaunchAgents/local.micrelay.receiver.plist` exists only when login startup is enabled. Manual startup uses a private plist in the application directory.
+- `~/.local/bin/wingsuit` points to the installed launcher.
+- `~/Library/Application Support/Wingsuit/` holds the app, helper, user-only sender and link files, status and logs.
+- `~/Library/LaunchAgents/local.wingsuit.receiver.plist` is used when login startup is enabled. Manual startup uses a private plist inside the application directory.
 
-The app never needs administrator privileges. BlackHole is installed and removed separately because it affects the entire system.
+See the [security policy](../SECURITY.md) for trust assumptions and the [setup guide](setup.md) for cleanup.

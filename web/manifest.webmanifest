@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "MicRelay",
-  "short_name": "MicRelay",
-  "description": "Send this microphone to your Mac over Tailscale.",
+  "name": "Wingsuit",
+  "short_name": "Wingsuit",
+  "description": "Use one microphone with ChatGPT Skydive on one or more Macs over Tailscale.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

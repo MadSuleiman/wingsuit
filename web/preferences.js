@@ -3,7 +3,7 @@ export const defaults = Object.freeze({
   echoCancellation: true, noiseSuppression: true, autoGainControl: true
 })
 export const filters = ['echoCancellation', 'noiseSuppression', 'autoGainControl']
-const storageKey = 'micrelay.preferences'
+const storageKey = 'wingsuit.preferences'
 
 export function normalizePrefs(raw) {
   const prefs = { ...defaults }
@@ -21,7 +21,12 @@ export function normalizePrefs(raw) {
 export function loadPrefs() {
   try {
     localStorage.removeItem('micrelay.session')
-    return normalizePrefs(JSON.parse(localStorage.getItem(storageKey)))
+    const prefs = normalizePrefs(JSON.parse(localStorage.getItem(storageKey) ?? localStorage.getItem('micrelay.preferences')))
+    if (localStorage.getItem('micrelay.preferences')) {
+      localStorage.setItem(storageKey, JSON.stringify(prefs))
+      localStorage.removeItem('micrelay.preferences')
+    }
+    return prefs
   } catch { return { ...defaults } }
 }
 

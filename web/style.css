@@ -45,7 +45,7 @@ body {
   color: var(--ink); background: var(--bg); display: grid; grid-template-columns: minmax(0, 1fr); place-items: center;
   -webkit-font-smoothing: antialiased;
 }
-main { width: min(100%, 466px); min-width: 0 }
+main { width: min(100%, 886px); min-width: 0 }
 h1,h2,p { margin: 0 }
 svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none }
 button, input, select { font: inherit; color: inherit; cursor: pointer; margin: 0 }
@@ -103,13 +103,6 @@ h1, h2 { line-height: 1.15; letter-spacing: -.045em; font-size: 32px; font-weigh
 .actions { margin: 24px 0 10px }
 .actions button { flex: 1; font-size: 17px; white-space: nowrap; gap: 7px }
 #stop { color: var(--warning); background: var(--warn-bg) }
-#skydive {
-  width: 100%; min-height: 46px; font-size: 16px; background: var(--soft); color: var(--primary);
-  border: 1px solid var(--line); margin-bottom: 20px;
-}
-#skydive svg { width: 19px; height: 19px }
-#skydive:hover:enabled { background: color-mix(in srgb, var(--soft), var(--primary) 8%) }
-#launchNotice { font-size: 14px; color: var(--warning); margin: -8px 0 15px; text-align: center }
 .channels { border-top: 1px solid var(--line); padding-top: 8px }
 .line { min-height: 42px; gap: 12px }
 label { font-size: 16px; font-weight: 545; letter-spacing: -.3px; white-space: nowrap }
@@ -178,8 +171,112 @@ label:has(input:disabled) { color: var(--sub); opacity: .7; cursor: default }
   .dial { width: 70px; height: 70px }
   .dial svg { width: 36px; height: 36px }
   .actions { margin: 12px 0 8px }
-  #skydive { margin-bottom: 12px; min-height: 44px }
+
   .destination { padding-block: 12px }
   footer { margin-top: 10px }
 }
 @media(prefers-reduced-motion: reduce) { *, *::after { transition: none !important } }
+
+/* Receiver workspace */
+.workspace { display: grid; grid-template-columns: minmax(0,1.22fr) minmax(0,1fr); gap: 20px; align-items: start }
+aside { display: grid; gap: 18px; min-width: 0 }
+.brand { font-size: 30px; letter-spacing: -.06em }
+.brand img { width: 43px; height: 43px; border-radius: 13px }
+main > header { gap: 18px; padding-bottom: 22px }
+.destination { font-size: 15px; color: var(--sub); padding-block: 19px; gap: 8px }
+.destination span { white-space: nowrap }
+.destination strong { color: var(--ink); font-size: 16px }
+#choose { display: none; margin-left: auto; gap: 2px; padding-inline: 4px }
+#choose svg { width: 15px }
+.desk .stage { height: 164px; margin-top: 0 }
+.desk .dial { width: 86px; height: 86px }
+#fly { width: 100%; margin-top: 22px; font-size: 17px }
+#fly svg { width: 22px; height: 22px }
+.actions { margin: 9px 0 19px }
+.actions button { min-height: 46px }
+#start, .skybuttons button, #all {
+  background: var(--soft); color: var(--primary); border: 1px solid color-mix(in srgb,var(--primary) 6%,transparent);
+}
+#start { font-size: 16px }
+#sky { border-top: 1px solid var(--line); padding-top: 5px }
+.workspace h2, #macs h2 { font-size: 19px; letter-spacing: -.035em }
+#skyStatus { font-size: 14px; padding-inline: 6px; color: var(--sub) }
+.skybuttons { display: grid; gap: 8px; grid-template-columns: 1.2fr 1.1fr .85fr; margin-top: 3px }
+[data-state=live] .skybuttons { grid-template-columns: 1.18fr 1fr 1fr .77fr }
+.skybuttons button { font-size: 15px; padding: 0 4px; border-radius: 12px; min-height: 45px; gap: 6px; white-space: nowrap }
+.skybuttons svg { width: 17px; height: 17px }
+#quit, #confirmQuit { color: var(--warning); background: var(--warn-bg) }
+#quitDialog .options { padding-block: 24px 18px }
+#quitDetails { margin-top: 12px; color: var(--sub); overflow-wrap: anywhere }
+#quitTargets { white-space: normal; color: var(--ink) }
+#confirmQuit { min-height: 46px; padding-inline: 12px; gap: 6px }
+#launchNotice { white-space: pre-line; font-size: 14px; margin-top: 12px; color: var(--sub); overflow-wrap: anywhere }
+#macs { padding: 13px 21px 10px }
+#macs .line { justify-content: flex-start; gap: 5px }
+#all { min-height: 34px; font-size: 14px; padding-inline: 12px; margin-left: auto; border-radius: 12px }
+#refresh { width: 40px; padding: 0 }
+#refresh svg { width: 17px }
+#destinations { margin-block: 9px 4px; display: grid; gap: 8px }
+.receiver { display: flex; gap: 4px; align-items: center; border-radius: 15px; padding: 0 7px 0 15px; border: 1px solid var(--line) }
+.receiver:has(:checked) { border-color: var(--green); background: color-mix(in srgb,var(--soft) 65%,transparent) }
+.receiver label { flex: 1; min-height: 69px; gap: 12px; min-width: 0; padding-block: 8px }
+.receiver label:has(input:disabled) { color: var(--ink); opacity: 1 }
+.receiver input { flex: none; accent-color: var(--primary); width: 18px; height: 18px; opacity: 1 }
+.receiver input:disabled:checked { appearance: none; border-radius: 5px; background: var(--primary); display: grid; place-items: center }
+.receiver input:disabled:checked:before { content: ''; width: 8px; height: 4px; border-left: 2px solid var(--contrast); border-bottom: 2px solid var(--contrast); transform: translateY(-1px) rotate(-45deg) }
+.receiver span { display: grid; min-width: 0 }
+.receiver small { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; color: var(--sub); font-weight: 480; letter-spacing: 0; margin-top: 2px }
+.receiver[data-route=failed] small { color: var(--warning) }
+.receiver[data-route=live] small { color: var(--primary); font-weight: 640 }
+.receiver button { font-size: 14px; padding-inline: 9px }
+#setup { width: 100%; margin-top: 4px; gap: 5px }
+#inputSlot { background: var(--paper); border: 1px solid var(--line); padding: 14px 21px 20px; border-radius: 24px; box-shadow: 0 2px 4px var(--shadow) }
+#inputSlot .channels { border: none; padding-top: 0 }
+.credit { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 4px; font-size: 13px; color: var(--sub); margin-top: 10px }
+a { color: var(--primary); text-underline-offset: 3px }
+#instructions .options { padding-block: 19px 24px; color: var(--sub); font-size: 15px }
+#instructions h3 { margin: 16px 0 5px; color: var(--ink); font-size: 17px }
+#instructions a { display: inline-block; margin-top: 15px }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); padding: 13px; font: 13px/1.6 ui-monospace,monospace; border-radius: 12px; color: var(--primary) }
+#mobileMacs { overflow-y: auto }
+#picker #macs { border: 0; box-shadow: none }
+#applyMacs { margin: 0 20px 19px; flex: none }
+@media(hover:hover) {
+  #start:hover, .skybuttons button:hover:enabled, #all:hover:enabled { filter: brightness(.95) }
+}
+@media(max-width: 899px) {
+  [data-state=live] .skybuttons svg { display: none }
+}
+@media(max-width: 779px) {
+  main { width: min(100%,470px) }
+  .workspace { display: block }
+  aside { display: none }
+  #choose { display: flex }
+  main > header { gap: 8px; padding-bottom: 11px }
+  .brand { font-size: 25px; gap: 8px }
+  .brand img { width: 36px; height: 36px; border-radius: 11px }
+  .destination { padding-block: 6px }
+  .desk .stage { height: clamp(114px,17svh,147px) }
+  .desk .dial { width: 74px; height: 74px }
+  .dial svg { width: 37px; height: 37px }
+  #fly { margin-top: 16px; min-height: 49px }
+  .actions { margin-bottom: 14px }
+  .actions button { min-height: 43px }
+  #sky { padding: 0 0 14px }
+  .skybuttons { margin: 0; gap: 6px }
+  .skybuttons button { font-size: 14px }
+  #settings { padding-inline: 8px }
+  .channels { padding-top: 4px }
+  .line { min-height: 37px }
+  .credit { margin-top: 6px; font-size: 12px }
+  footer { margin-top: 13px }
+}
+@media(max-width: 375px) {
+  [data-state=live] .skybuttons { grid-template-columns: 1fr 1fr }
+  .skybuttons svg { display: none }
+  .brand { font-size: 22px }
+  #settings { font-size: 0; gap: 0; width: 44px }
+  .destination span { display: none }
+  .actions button { padding-inline: 8px }
+  #choose { font-size: 14px }
+}

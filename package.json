@@ -1,21 +1,27 @@
 {
-  "name": "micrelay",
+  "name": "wingsuit",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "clang -Wall -Wextra -O2 audio.c -framework AudioToolbox -framework CoreAudio -framework CoreFoundation -o receiver",
+    "build": "./build.sh",
     "start": "node cli.js run",
     "test": "node --test --test-timeout=15000 test/*.test.js",
     "test:browser": "node test/browser.js",
-    "test:audio": "npm run build && ./receiver --self-test"
+    "test:audio": "npm run build && ./receiver --self-test",
+    "test:multi": "node test/multi.js"
   },
   "dependencies": {
     "ws": "8.23.2"
   },
   "devDependencies": {
     "playwright-core": "1.66.0"
-  }
+  },
+  "version": "1.0.0",
+  "license": "GPL-3.0-only",
+  "description": "Use a browser microphone with ChatGPT Skydive on one or more Macs over Tailscale.",
+  "author": "Ahmad Suleiman (https://github.com/MadSuleiman)",
+  "repository": "github:MadSuleiman/wingsuit"
 }

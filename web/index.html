@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f4ecdd">
-  <meta name="apple-mobile-web-app-title" content="MicRelay">
+  <meta name="apple-mobile-web-app-title" content="Wingsuit">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <title>MicRelay</title>
+  <title>Wingsuit</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="icon" href="/icon.svg">
@@ -26,20 +26,28 @@
     <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="level" viewBox="0 0 24 24"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="refresh-icon" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></symbol>
+    <symbol id="add" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+    <symbol id="power" viewBox="0 0 24 24"><path d="M12 3v9M6 6a9 9 0 1 0 12 0"/></symbol>
+    <symbol id="launch" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4 10 14M10 5H5v14h14v-5"/></symbol>
     <symbol id="dive" viewBox="0 0 24 24"><path d="M3 6c6 0 10 3 11 10M3 11c4 0 6 2 7 6M3 16c2 0 3 1 3 3M9 3c6 1 10 5 11 13m-4-3 4 4 2-5"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path d="M6 5a1 1 0 0 1 1.5-.87l12 7a1 1 0 0 1 0 1.74l-12 7A1 1 0 0 1 6 19Z" fill="currentColor" stroke="none"/></symbol>
   </svg>
 
   <main>
     <header>
-      <div class="brand"><img src="/icon.svg" alt="" width="38" height="38">MicRelay</div>
+      <div class="brand"><img src="/icon.svg" alt="" width="38" height="38">Wingsuit</div>
+      <span id="connection">Checking</span>
       <button id="settings" class="ghost" aria-haspopup="dialog"><svg><use href="#sliders"/></svg>Settings</button>
     </header>
 
-    <section class="panel" aria-label="Microphone">
+    <div class="workspace">
+    <section class="panel desk" aria-label="Microphone">
       <div class="destination">
-        <svg><use href="#mac"/></svg><strong id="host"></strong>
-        <span id="connection">Checking</span>
+        <svg><use href="#mac"/></svg>
+        <span>Send to</span>
+        <strong id="host">Checking Macs…</strong>
+        <button class="ghost" id="choose" aria-haspopup="dialog">Change <svg><use href="#down"/></svg></button>
       </div>
       <p id="notice" role="alert" hidden></p>
       <div id="controls">
@@ -51,16 +59,39 @@
           <h1 id="state" aria-live="polite">Ready to speak</h1>
           <p><span id="caption">Your microphone is off.</span><span id="clock" hidden></span></p>
         </div>
+        <button id="fly" class="primary" disabled><svg><use href="#dive"/></svg><span>Start Skydive + mic</span></button>
         <div class="actions">
-          <button id="start" class="primary" disabled><svg><use href="#play"/></svg><span>Start microphone</span></button>
+          <button id="start" disabled><svg><use href="#mic"/></svg><span>Mic only</span></button>
           <button id="mute" class="primary" hidden><svg><use href="#muted"/></svg><span>Mute</span></button>
-          <button id="stop" hidden><svg><use href="#stop-icon"/></svg>Stop</button>
+          <button id="stop" hidden><svg><use href="#stop-icon"/></svg>Stop mic</button>
           <button id="retry" class="primary" hidden>Reconnect</button>
         </div>
-        <button id="skydive" disabled title="Open ChatGPT Skydive on your Mac">
-          <svg aria-hidden="true"><use href="#dive"/></svg><span aria-live="polite">Open Skydive</span>
-        </button>
-        <p id="launchNotice" role="alert" hidden></p>
+        <div id="sky">
+          <div class="line"><h2>Skydive</h2><button class="ghost" id="skyStatus">Check status</button></div>
+          <div class="skybuttons">
+            <button id="skydive"><svg><use href="#launch"/></svg>Open only</button>
+            <button id="voiceOn" hidden><svg><use href="#level"/></svg>Voice on</button>
+            <button id="voiceOff"><svg><use href="#muted"/></svg>Voice off</button>
+            <button id="quit"><svg><use href="#power"/></svg>Quit</button>
+          </div>
+          <p id="launchNotice" role="status" hidden></p>
+        </div>
+        <div id="mobileInput"></div>
+      </div>
+    </section>
+    <aside>
+      <div id="macSlot">
+        <section id="macs" class="panel" aria-labelledby="macTitle">
+          <div class="line">
+            <h2 id="macTitle">Your Macs</h2>
+            <button id="refresh" class="ghost" aria-label="Refresh Macs"><svg><use href="#refresh-icon"/></svg></button>
+            <button id="all">Select all</button>
+          </div>
+          <div id="destinations"></div>
+          <button id="setup" class="ghost"><svg><use href="#add"/></svg>Link a Mac</button>
+        </section>
+      </div>
+      <div id="inputSlot">
         <div class="channels">
           <div class="line">
             <label for="input"><svg><use href="#mic"/></svg>Input</label>
@@ -74,11 +105,41 @@
           <div class="scale" aria-hidden="true"><span>−12</span><span>0</span><span>+12</span></div>
         </div>
       </div>
-    </section>
+    </aside>
+    </div>
     <footer><span><svg><use href="#lock"/></svg>Private via Tailscale</span><p id="wakeNote"></p></footer>
-    <noscript>Enable JavaScript to use MicRelay.</noscript>
+    <div class="credit">Wingsuit · Created by <a href="https://github.com/MadSuleiman" target="_blank" rel="noopener noreferrer">Ahmad Suleiman</a> · <a href="https://github.com/MadSuleiman/wingsuit" target="_blank" rel="noopener noreferrer">GitHub</a></div>
+    <noscript>Enable JavaScript to use Wingsuit.</noscript>
   </main>
 
+  <dialog id="quitDialog" aria-labelledby="quitTitle" aria-describedby="quitDetails">
+    <div class="options">
+      <h2 id="quitTitle">Quit Skydive?</h2>
+      <p id="quitDetails">This may end active tasks on <strong id="quitTargets"></strong>. Your Wingsuit microphone stays separate.</p>
+    </div>
+    <div class="dialog-actions">
+      <button id="cancelQuit" class="ghost" autofocus>Cancel</button>
+      <button id="confirmQuit"><svg><use href="#power"/></svg>Quit Skydive</button>
+    </div>
+  </dialog>
+  <dialog id="picker" aria-label="Choose Macs">
+    <div id="mobileMacs"></div>
+    <button id="applyMacs" class="primary">Done</button>
+  </dialog>
+  <dialog id="instructions" aria-labelledby="instructionsTitle">
+    <header><h2 id="instructionsTitle">Link another Mac</h2><button class="ghost" id="closeHelp" aria-label="Close instructions"><svg><use href="#close"/></svg></button></header>
+    <div class="options">
+      <p>Install Wingsuit and BlackHole 2ch on the other Mac. Connect both Macs and your sender to Tailscale.</p>
+      <h3>On the other Mac</h3>
+      <p>Use your phone or laptop’s Tailscale name in place of SENDER.</p>
+      <pre id="otherCommands"></pre>
+      <h3>On <span id="homeName"></span></h3>
+      <p>Replace OTHER-MAC with the new Mac’s Tailscale name.</p>
+      <pre>wingsuit link OTHER-MAC</pre>
+      <p>Reload this page after linking. Each destination must approve your sender separately.</p>
+      <a href="https://github.com/MadSuleiman/wingsuit/blob/main/docs/setup.md" target="_blank" rel="noopener noreferrer">Full installation guide ↗</a>
+    </div>
+  </dialog>
   <dialog id="prefs" aria-labelledby="settingsTitle">
     <header><h2 id="settingsTitle">Settings</h2><button id="dismiss" class="ghost" aria-label="Close settings"><svg><use href="#close"/></svg></button></header>
     <div class="options">

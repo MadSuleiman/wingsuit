@@ -11,7 +11,7 @@ import { network, select, checkPort, serveArgs } from '../lib/tailscale.js'
 import { address, peer, otherPeer, header } from './harness.js'
 
 function store(t) {
-  const dir = mkdtempSync(join(tmpdir(), 'micrelay-state-'))
+  const dir = mkdtempSync(join(tmpdir(), 'wingsuit-state-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   return new Access(dir)
 }
@@ -146,4 +146,27 @@ test('only valid browser settings are restored, gain is bounded and timers are o
   assert.equal(autoStopAt(6000, 0), Infinity)
   assert.equal(autoStopAt(6000, 5), 306000)
   assert.equal(elapsed(60123), '01:00')
+})
+
+test('Mac links bind stable IDs to unique current tailnet names without approving senders', async t => {
+  const { Links } = await import('../lib/state.js')
+  const dir = mkdtempSync(join(tmpdir(), 'wingsuit-link-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const links = new Links(dir)
+  const sender = new Access(dir)
+  const data = { BackendState: 'Running', Self: { ID: 'self', Online: true, DNSName: 'home.test.ts.net.' },
+    Peer: { b: { ID: peer, OS: 'macOS', InNetworkMap: true, DNSName: 'studio.test.ts.net.' } } }
+  links.allow(peer)
+  assert(!sender.permits(peer))
+  assert.deepEqual(links.hosts(network(data).peers), ['studio.test.ts.net:9443'])
+  data.Peer.b.OS = 'windows'
+  assert.deepEqual(links.hosts(network(data).peers), [])
+  data.Peer.b.OS = 'macOS'
+  data.Peer.b.DNSName = 'studio.other.ts.net.'
+  assert.deepEqual(links.hosts(network(data).peers), [])
+  data.Peer.b.DNSName = 'studio.test.ts.net.'
+  data.Peer.c = { ...data.Peer.b, ID: otherPeer }
+  assert.deepEqual(links.hosts(network(data).peers), [])
+  delete data.Peer.b
+  assert.deepEqual(links.hosts(network(data).peers), [])
 })

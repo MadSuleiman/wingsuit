@@ -21,15 +21,15 @@ export function header(ip = address) {
 
 // Local HTTPS proxy stands in for Tailscale. No test opens a tailnet port,
 // touches the real access list, or starts the Core Audio receiver.
-export async function harness() {
-  const dir = mkdtempSync(join(tmpdir(), 'micrelay-test-'))
+export async function harness(name = '127.0.0.1', overrides = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'wingsuit-test-'))
   const access = new Access(dir)
   const key = join(dir, 'key.pem'), cert = join(dir, 'cert.pem')
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
     '-keyout', key, '-out', cert, '-days', '1', '-subj', '/CN=127.0.0.1'], { stdio: 'ignore' })
   const stats = { launches: 0, opened: 0, packets: 0, closed: 0, flushed: 0, nonzero: 0, maxSample: 0 }
   const peers = new Map([[address, peer], ['100.88.77.67', otherPeer]])
-  const options = { ip: address, fail: false }
+  const options = { ip: address, fail: false, linked: [] }
   const sockets = new Set()
   const tls = createServer({ key: readFileSync(key), cert: readFileSync(cert) }, client => {
     const pipe = connect(server.server.address().port, '127.0.0.1')
@@ -43,9 +43,20 @@ export async function harness() {
   })
   tls.listen(0, '127.0.0.1')
   await once(tls, 'listening')
-  const host = '127.0.0.1:' + tls.address().port
+  const host = name + ':' + tls.address().port
   const server = relay({
     host, access, resolve: ip => peers.get(ip), tickMs: 50,
+    linked: () => options.linked,
+    async control(action) {
+      stats[action] = (stats[action] || 0) + 1
+      return action === 'close' ? 'closed' : 'idle'
+    },
+    async combined(valid, launch) {
+      if (!valid()) return 'cancelled'
+      stats.firstLaunchPackets = stats.packets
+      await launch()
+      return 'listening'
+    },
     async launch() {
       stats.launches++
       if (options.failLaunch) throw Error('Simulated local error')
@@ -63,7 +74,8 @@ export async function harness() {
         flush() { stats.flushed++ },
         close() { stats.closed++ }
       }
-    }
+    },
+    ...overrides
   })
   server.server.listen(0, '127.0.0.1')
   await once(server.server, 'listening')

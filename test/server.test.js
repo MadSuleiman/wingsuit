@@ -44,7 +44,7 @@ test('pages, manifest and stream require device approval with no browser secrets
   assert.equal((await http(h, '/', { Host: 'other.test' })).status, 403)
   const info = await http(h, '/session', {}, '')
   assert.equal(info.status, 200)
-  assert.deepEqual(JSON.parse(info.data), { busy: false })
+  assert.deepEqual(JSON.parse(info.data), { busy: false, receivers: [] })
   assert.equal((await http(h, '/pair', {}, '01234567')).status, 404)
   assert.equal((await http(h, '/forget', {}, '')).status, 404)
   assert.equal((await http(h, '/session', { Origin: 'https://other.test' }, '')).status, 403)
@@ -81,10 +81,12 @@ test('one live sender, audio framing, mute, and immediate CLI revocation', async
   assert.equal(String((await once(first, 'message'))[0]), 'ready')
   assert.equal((await once(client(h), 'close'))[0], 4009)
   first.send(Buffer.alloc(1920))
+  assert.equal(String((await once(first, 'message'))[0]), 'receiving')
   first.send('mute')
   first.send(Buffer.alloc(1920))
   first.send('unmute')
   first.send(Buffer.alloc(1920))
+  assert.equal(String((await once(first, 'message'))[0]), 'receiving')
   first.send('ping')
   assert.equal(String((await once(first, 'message'))[0]), 'pong')
   assert.equal(h.stats.packets, 2)
@@ -121,6 +123,7 @@ test('start muted drops even unsolicited audio until unmute', async t => {
   assert.equal(h.stats.packets, 0)
   muted.send('unmute')
   muted.send(Buffer.alloc(1920, 1))
+  assert.equal(String((await once(muted, 'message'))[0]), 'receiving')
   muted.send('ping')
   await once(muted, 'message')
   assert.equal(h.stats.nonzero, 1)
@@ -149,7 +152,7 @@ test('an abrupt browser loss frees the only source for another connection', asyn
   assert.equal(h.stats.closed, 2)
 })
 
-const launchHeaders = { 'X-MicRelay-Action': 'open-skydive' }
+const launchHeaders = { 'X-Wingsuit-Action': 'open' }
 
 test('the Skydive action has one fixed launch target and no shell', async () => {
   const { openSkydive } = await import('../lib/skydive.js')
@@ -207,4 +210,93 @@ test('Skydive launch failures do not disclose local details', async t => {
   const response = await http(h, '/skydive', launchHeaders, '')
   assert.equal(response.status, 503)
   assert.equal(response.data, '{}')
+})
+
+test('linked dashboards require exact origins and independent sender approval', async t => {
+  const h = await setup(t)
+  const origin = 'https://home.test.ts.net:9443'
+  const Origin = origin
+  const actions = { Origin, 'X-Wingsuit-Action': 'status' }
+  assert.equal((await http(h, '/skydive', actions, '')).status, 403)
+  h.options.linked = ['home.test.ts.net:9443']
+  const page = await http(h, '/')
+  assert.match(page.headers['content-security-policy'], /wss:\/\/home\.test\.ts\.net:9443/)
+  const session = await http(h, '/session', { Origin }, '')
+  assert.equal(session.headers['access-control-allow-origin'], origin)
+  assert.deepEqual(JSON.parse(session.data), { busy: false })
+  assert.equal((await http(h, '/skydive', actions, '')).status, 200)
+  for (const bad of ['http://home.test.ts.net:9443','https://home.test.ts.net','https://unknown.test.ts.net:9443']) {
+    assert.equal((await http(h, '/session', { Origin: bad }, '')).status, 403)
+  }
+  h.options.ip = '100.88.77.67'
+  await assert.rejects(http(h, '/session', { Origin }, ''))
+  h.options.ip = address
+  const live = client(h, 'start', origin)
+  await once(live, 'message')
+  h.options.linked = []
+  assert.equal((await once(live, 'close'))[0], 4003)
+  assert(!h.server.active)
+})
+
+test('combined launch requires actual unmuted audio and rejects remote authorization commands', async t => {
+  const h = await setup(t)
+  const send = action => http(h, '/skydive', { 'X-Wingsuit-Action': action }, '')
+  for (const action of ['authorize', 'listen', 'access', 'voice', 'arbitrary']) assert.equal((await send(action)).status, 400)
+  assert.equal((await send('start')).status, 409)
+  const live = client(h, 'start-muted')
+  await once(live, 'message')
+  assert.equal((await send('start')).status, 409)
+  live.send('unmute')
+  live.send(Buffer.alloc(1920))
+  assert.equal(String((await once(live, 'message'))[0]), 'receiving')
+  assert.equal((await send('start')).status, 200)
+  assert.equal(h.stats.firstLaunchPackets, 1)
+  live.send('stop')
+  await once(live, 'close')
+})
+
+test('mute during a pending launch cancels voice even after an immediate unmute', async t => {
+  const started = Promise.withResolvers(), resume = Promise.withResolvers()
+  const h = await harness('127.0.0.1', {
+    async combined(live) {
+      started.resolve()
+      await resume.promise
+      return live() ? 'listening' : 'cancelled'
+    }
+  })
+  t.after(() => { resume.resolve(); h.close() })
+  h.access.allow(peer)
+  const live = client(h)
+  await once(live, 'message')
+  live.send(Buffer.alloc(1920))
+  await once(live, 'message')
+  const pending = http(h, '/skydive', { 'X-Wingsuit-Action': 'start' }, '')
+  await started.promise
+  live.send('mute')
+  live.send('unmute')
+  live.send(Buffer.alloc(1920))
+  assert.equal(String((await once(live, 'message'))[0]), 'receiving')
+  resume.resolve()
+  assert.deepEqual(JSON.parse((await pending).data), { state: 'cancelled' })
+  live.send('stop')
+  await once(live, 'close')
+})
+
+test('a second approved sender cannot change or close the active sender’s Skydive', async t => {
+  const h = await setup(t)
+  h.access.allow(otherPeer)
+  const live = client(h)
+  await once(live, 'message')
+  live.send(Buffer.alloc(1920))
+  await once(live, 'message')
+  h.options.ip = '100.88.77.67'
+  for (const action of ['open', 'voice-off', 'start', 'status', 'close']) {
+    const res = await http(h, '/skydive', { 'X-Wingsuit-Action': action }, '')
+    assert.equal(res.status, 409)
+  }
+  assert.equal(h.stats.launches, 0)
+  assert(!h.stats.close)
+  assert.equal(h.stats.closed, 0)
+  live.send('stop')
+  await once(live, 'close')
 })
