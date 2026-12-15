@@ -2,13 +2,15 @@
 
 A **receiver** is a Mac where you want a microphone. A **sender** is the phone, Windows laptop or Mac whose microphone you want to use. You only install Wingsuit on receivers.
 
+For general microphone pass-through, skip the Skydive steps and choose **Mic only**. You can use dictation, join a call, or record audio without installing ChatGPT or granting Wingsuit Controls Accessibility access.
+
 ## 1. Prepare every receiver
 
 1. Connect the receiver and sender to the same Tailscale network. Enable MagicDNS and [HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates). Use a current Tailscale client with [Serve and PROXY protocol v2](https://tailscale.com/docs/reference/tailscale-cli/serve). Allow the sender to reach the receiver on TCP 9443. Keep the port free of other Serve routes.
 2. Install [Node.js](https://nodejs.org/) 22 or later with npm. For Apple’s command line tools, run `xcode-select --install` if missing. Use a current macOS SDK and a logged-in desktop session.
 3. Install [BlackHole 2ch](https://github.com/ExistentialAudio/BlackHole) if missing. With Homebrew, run `brew install --cask blackhole-2ch`. The driver needs administrator approval. If macOS doesn't list it after installation, restart when you have a safe way to reconnect to the Mac.
 4. Select **System Settings → Sound → Input → BlackHole 2ch**. Keep your usual sound output. If the receiving app has its own input menu, choose BlackHole there.
-5. For Skydive, install the [ChatGPT Mac app](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) on macOS 26 or later with an eligible account. Open Skydive manually once. Complete its microphone, screen and interaction permissions. Confirm that its microphone works with the selected input.
+5. **If you want Skydive**, install the [ChatGPT Mac app](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) on macOS 26 or later with an eligible account. Open Skydive manually once. Complete its microphone, screen and interaction permissions. Confirm that its microphone works with the selected input.
 
 ## 2. Install and authorize
 
@@ -36,7 +38,7 @@ wingsuit status
 
 Login startup is optional. It runs when you log into the Mac. For first-time Serve setup, use `wingsuit run` in a Terminal and follow Tailscale’s instructions if prompted. Stop the interactive process with Ctrl+C before using `wingsuit start`.
 
-### Enable Skydive voice control
+### Optional Skydive voice control
 
 Run `wingsuit permissions`. In **System Settings → Privacy & Security → Accessibility**, enable **Wingsuit Controls**. If needed, choose **+**, press **⌘⇧G**, then enter the path below.
 
@@ -54,7 +56,16 @@ Run `wingsuit doctor` again to verify. This is separate from ChatGPT’s own per
 
 Use the printed hostname and port, such as `https://studio-mini.example.ts.net:9443`. A denied device sees a connection error. Wingsuit has no browser pairing code. The browser's microphone permission is separate.
 
-Speak and check the waveform, **Receiving audio** beside the Mac, then the input meter on the Mac. If Skydive shows typing mode, tap **Voice on** or press **⌘D** in Skydive. **Check status** asks the Mac for the current state. Mic mute, mic stop, and Skydive quit are separate controls.
+### Microphone pass-through
+
+1. Choose the receiving Mac, tap **Mic only**, and allow the browser to use your microphone.
+2. Speak and check the waveform, **Receiving audio** beside the Mac, and the Mac’s input meter.
+3. On the remote Mac, select **BlackHole 2ch** in your app if it has its own input menu. For dictation, place the cursor in a text field and start dictation on the Mac. Wingsuit carries the audio and the receiving app handles transcription.
+4. Tap **Mute** to pause the stream or **Stop mic** to release the microphone.
+
+### Using Skydive
+
+Choose **Start Skydive + mic** to send audio and launch Skydive together. If Skydive shows typing mode, tap **Voice on** or press **⌘D** in Skydive. **Check status** asks the Mac for the current state. Mic mute, mic stop, and Skydive quit are separate controls.
 
 ## 4. Link and switch Macs
 

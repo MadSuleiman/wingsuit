@@ -1,15 +1,17 @@
 <p align="center"><img src="web/icon-192.png" alt="Wingsuit winged W" width="92"></p>
 <h1 align="center">Wingsuit</h1>
-<p align="center"><strong>One microphone for your Macs.</strong><br>Start ChatGPT Skydive, switch receivers, or speak to several Macs at once.</p>
+<p align="center"><strong>One microphone for your Macs.</strong><br>Use your phone or laptop mic for dictation, calls, or recording on one or more remote Macs.</p>
 <p align="center"><a href="docs/setup.md">Installation guide</a> · <a href="docs/design.md">How it works</a> · <a href="SECURITY.md">Security</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="LICENSE">GPL v3</a></p>
+
+Wingsuit is a self-hosted web app by [Ahmad Suleiman](https://github.com/MadSuleiman). It streams your browser’s microphone to one or more Macs over Tailscale. Choose **Mic only** for general microphone pass-through without installing ChatGPT or granting Wingsuit Controls Accessibility access.
+
+Wingsuit also works as a **ChatGPT Skydive companion**. You can start or quit Skydive and turn Voice mode on or off from your iPhone, Windows laptop, or another Mac.
 
 ![A Wingsuit dashboard sending microphone audio to three Mac receivers](docs/parallel.png)
 
-Wingsuit is an independent, self-hosted web app created by [Ahmad Suleiman](https://github.com/MadSuleiman). Use a microphone on an iPhone, Windows laptop or another Mac as the input for a remote Mac. Your existing desktop connection, including Parsec, stays separate.
-
-- **Start Skydive + mic** requests your browser microphone once. Each Mac must receive audio before Wingsuit tries to start Skydive Voice.
-- **Mic only** works with any Mac app that can listen to BlackHole 2ch. ChatGPT is optional.
+- **Mic only** sends audio to BlackHole 2ch, a virtual microphone on each Mac. Select it in your dictation, meeting, or recording app. Your remote desktop connection, including Parsec, stays separate.
 - **Only** moves the stream to one Mac. Select individual receivers or **Select all** for simultaneous delivery. Change the physical microphone without stopping the receivers.
+- **Start Skydive + mic** requests your browser microphone once. Each Mac must receive audio before Wingsuit tries to start Skydive Voice.
 - **Open only**, **Voice on**, **Voice off**, **Check status** and **Quit** act on the selected Macs. Mic mute and stop remain independent.
 - Audio is streamed in memory. No Wingsuit account, cloud audio service or public-facing server is required. The receiving apps have their own data practices.
 
@@ -29,7 +31,9 @@ wingsuit status
 
 Replace `travel-laptop` with your sending device’s Tailscale name or stable ID. Open the printed URL on the approved sender. On the Mac select **BlackHole 2ch** as the sound input. Leave speakers and headphones as your normal output.
 
-For automatic Voice mode, run `wingsuit permissions` on that Mac and allow **Wingsuit Controls** in macOS Accessibility. The helper supports the English Skydive launcher. You can always switch modes manually with **⌘D** while Skydive is active.
+For microphone pass-through, tap **Mic only**, allow browser microphone access, and start dictation, a call, or a recording in your app on the Mac. Tap **Stop mic** when you finish.
+
+For optional Skydive Voice control, run `wingsuit permissions` on that Mac and allow **Wingsuit Controls** in macOS Accessibility. The helper supports the English Skydive launcher. You can always switch modes manually with **⌘D** while Skydive is active.
 
 ### Add another Mac
 

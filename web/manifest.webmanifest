@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Wingsuit",
   "short_name": "Wingsuit",
-  "description": "Use one microphone with ChatGPT Skydive on one or more Macs over Tailscale.",
+  "description": "Use your phone or laptop as a microphone for one or more remote Macs over Tailscale. ChatGPT Skydive controls are optional.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
