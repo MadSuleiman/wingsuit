@@ -1,5 +1,9 @@
 # Wingsuit architecture
 
+## Single executable
+
+Cargo compiles the Rust server and CLI and links the Core Audio and AppKit routines from `audio.c` and `skydive.m`. The HTTP server embeds each browser asset at build time. An installed copy has no dependency on the checkout or a JavaScript runtime on the Mac. The sender runs the web interface in its browser.
+
 ## One capture, independent destinations
 
 ```text
@@ -19,15 +23,15 @@ The first Mac serves the dashboard and advertises explicitly linked receivers. T
 
 Input selection acquires a new track before releasing the previous one. The same audio graph continues feeding existing routes. An AudioWorklet converts the mono samples to 48 kHz signed 16-bit little-endian PCM. Each 20 ms frame carries 1,920 bytes, about 0.77 Mbit/s per destination before protocol overhead. The browser skips old frames and skips individual congested sockets. Browser audio output stays silent.
 
-The Node server forwards frames over stdin to a native Core Audio helper. The helper targets only the two-channel BlackHole UID and duplicates mono into stereo at the current device rate. A single-producer ring holds up to 160 ms with a 60 ms initial target. Its real-time callback avoids I/O and allocation. Mute instructs the receiver to discard queued packets. The browser disables the track and worklet while muted. On stop or loss of the route, the helper exits. Audio is never written to a recording. Separate Mac clocks and network paths mean output is not sample-synchronized.
+The Rust server starts a child instance of the same executable in audio mode and writes frames to its standard input. The audio worker targets only the two-channel BlackHole UID and duplicates mono into stereo at the current device rate. A single-producer ring holds up to 160 ms with a 60 ms initial target. Its real-time callback avoids I/O and allocation. Mute instructs the receiver to discard queued packets. The browser disables the track and worklet while muted. On stop or loss of the route, the audio worker exits. Audio is never written to a recording. Separate Mac clocks and network paths mean output is not sample-synchronized.
 
 ## Admission and linking
 
 1. Tailscale Serve terminates HTTPS on TCP 9443 and forwards to an ephemeral IPv4 loopback port with PROXY v2. Before advertising readiness, Wingsuit verifies the foreground route, hostname, protocol version and local target. It refuses port conflicts. Stopping the child removes that session without a global reset.
-2. The receiver requires a PROXY v2 TCP address and resolves it to a unique unexpired node ID in the current network map. Browser forwarding headers are ignored. The local sender list is checked before pages, controls and streams. The server rechecks live senders at one-second intervals. The shared network snapshot has a five-second refresh interval and a twelve-second maximum age. A changed receiver identity or missing lookup fails closed.
+2. The receiver requires a PROXY v2 TCP address and resolves it to a unique unexpired node ID in the current network map. Browser forwarding headers are ignored. The local sender list is checked before pages, controls and streams. The server rechecks live senders at one-second intervals. Network lookups share a five-second cache and a six-second command timeout. During a stream, revalidation runs concurrently with frame delivery. A changed receiver identity or missing lookup fails closed.
 3. Separate Mac links bind stable node IDs to current same-tailnet Mac DNS names. The dashboard’s content security policy lists those exact HTTPS and WSS endpoints. Cross-origin API reads and controls require an explicitly linked origin. A remote dashboard cannot request the receiver's roster. Browser origins do not establish the identity of a sender. Every target independently checks the sender against its own allowlist.
 4. The receiver admits one sender at a time. A stream begins with an explicit live or muted command. Incoming PCM is ignored until unmuted. The first accepted frame generates a receiving acknowledgement. A new connection cannot displace an existing one.
-5. All access changes are made through the local CLI. Upgrade from MicRelay retains explicit approvals, discards former pairing hashes and migrates audio preferences the next time a browser loads.
+5. All access changes are made through the local CLI.
 
 ## Skydive
 
@@ -39,8 +43,8 @@ On supported versions of macOS, the status command queries Core Audio for the Sk
 
 ## Installed files
 
-- `~/.local/bin/wingsuit` points to the installed launcher.
-- `~/Library/Application Support/Wingsuit/` holds the app, helper, user-only sender and link files, status and logs.
+- `~/.local/bin/wingsuit` points to the installed executable.
+- `~/Library/Application Support/Wingsuit/` holds the executable, private sender and link files, locks, status and logs.
 - `~/Library/LaunchAgents/local.wingsuit.receiver.plist` is used when login startup is enabled. Manual startup uses a private plist inside the application directory.
 
 See the [security policy](../SECURITY.md) for trust assumptions and the [setup guide](setup.md) for cleanup.

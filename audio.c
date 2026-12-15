@@ -181,7 +181,7 @@ static int selftest(void) {
     return 0;
 }
 
-int main(int argc, char **argv) {
+int wingsuit_audio(int argc, const char *argv[]) {
     if (argc == 2 && strcmp(argv[1], "--self-test") == 0) return selftest();
     if (setup()) return 1;
     if (argc == 2 && strcmp(argv[1], "--check") == 0) {

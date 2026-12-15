@@ -1,0 +1,35 @@
+Wingsuit · One microphone for your Macs
+Created by Ahmad Suleiman
+
+Install this on each Mac that needs a microphone. The sender needs only a
+browser and Tailscale. The web app and audio support are inside wingsuit.
+
+1. Connect both devices to Tailscale. Enable MagicDNS and HTTPS on the tailnet.
+   Install BlackHole 2ch on the receiving Mac. Choose it under Sound → Input.
+   Keep your usual speakers or headphones as the output.
+
+2. Open wingsuit in this folder to start guided setup in Terminal. You can
+   also open Terminal in this folder and run ./wingsuit setup. Use your
+   regular account. Wingsuit does not need sudo or a development toolchain.
+
+   This universal Mac executable is ad hoc signed and not Apple notarized.
+   If macOS warns you, verify the download and read Apple's guidance first.
+   https://support.apple.com/en-us/102445
+
+3. Confirm installation and approve only the Tailscale devices you trust.
+   Choose whether to start at login. Open the printed HTTPS address on
+   your phone or laptop and allow the browser to use your microphone.
+
+4. Select Mic only for dictation, calls, or recording. For Skydive, choose
+   Start mic + open Skydive. Press Command-D in Skydive to switch Voice mode.
+   Stop mic and Quit Skydive are separate actions.
+
+The download folder can be removed after installation.
+Check status with ~/.local/bin/wingsuit status
+Remove Wingsuit with ~/.local/bin/wingsuit uninstall
+
+Setup, troubleshooting and multiple receivers
+https://github.com/MadSuleiman/wingsuit/blob/main/docs/setup.md
+
+Source code and SHA-256 checksums
+https://github.com/MadSuleiman/wingsuit/releases

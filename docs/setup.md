@@ -7,36 +7,38 @@ For general microphone pass-through, skip the Skydive steps and choose **Mic onl
 ## 1. Prepare every receiver
 
 1. Connect the receiver and sender to the same Tailscale network. Enable MagicDNS and [HTTPS certificates](https://tailscale.com/docs/how-to/set-up-https-certificates). Use a current Tailscale client with [Serve and PROXY protocol v2](https://tailscale.com/docs/reference/tailscale-cli/serve). Allow the sender to reach the receiver on TCP 9443. Keep the port free of other Serve routes.
-2. Install [Node.js](https://nodejs.org/) 22 or later with npm. For Apple’s command line tools, run `xcode-select --install` if missing. Use a current macOS SDK and a logged-in desktop session.
+2. Use a logged-in desktop session on an Apple silicon or Intel Mac running macOS 13 or later. Check the requirements of the other apps you plan to use.
 3. Install [BlackHole 2ch](https://github.com/ExistentialAudio/BlackHole) if missing. With Homebrew, run `brew install --cask blackhole-2ch`. The driver needs administrator approval. If macOS doesn't list it after installation, restart when you have a safe way to reconnect to the Mac.
 4. Select **System Settings → Sound → Input → BlackHole 2ch**. Keep your usual sound output. If the receiving app has its own input menu, choose BlackHole there.
 5. **If you want Skydive**, install the [ChatGPT Mac app](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) on macOS 26 or later with an eligible account. Open Skydive manually once. Complete its microphone, screen and interaction permissions. Confirm that its microphone works with the selected input.
 
 ## 2. Install and authorize
 
-Run these commands in Terminal on **each receiver** under your normal account, without sudo.
+### Guided setup
+
+1. On each Mac, download `Wingsuit-1.0.0-macos-universal.zip` from the [official release](https://github.com/MadSuleiman/wingsuit/releases/tag/v1.0.0). The source archives are for developers.
+2. You can verify the ZIP in Terminal with `shasum -a 256 ~/Downloads/Wingsuit-1.0.0-macos-universal.zip`. Match the result to its entry in the release’s `SHA256SUMS` file before opening it. A mismatch means you should discard the file.
+3. Extract the ZIP and open **wingsuit**. You can also run `./wingsuit setup` in Terminal from the extracted folder. This opens an interactive installer under your own account. The download is ad hoc signed and has no Apple notarization. If macOS blocks it, review [Apple’s safety guidance](https://support.apple.com/en-us/102445) and the source before deciding whether to proceed.
+4. Confirm the install, then enter a sender’s exact Tailscale name, IP or stable ID. Verify the ID before approving it. Repeat for any additional senders and press Return on a blank line to finish. Anyone using an approved sender can send audio and open or quit Skydive.
+5. Choose whether to start at login. With at least one approved device the installer starts the receiver and prints the URL. To resume interrupted setup, run `~/.local/bin/wingsuit setup`.
+
+Wingsuit installs one executable in your user Library and places a link at `~/.local/bin/wingsuit`. You can remove the extracted folder. The installer leaves the shell profile alone. If the short command is unavailable, substitute `~/.local/bin/wingsuit` in the examples below.
+
+### Manual setup
+
+For unattended installation, run `./wingsuit install` from the extracted folder. This installs the binary without approving devices. For a new receiver, replace the example names below with the senders you trust.
 
 ```sh
-git clone https://github.com/MadSuleiman/wingsuit.git
-cd wingsuit
-./install.sh
-wingsuit doctor
-wingsuit devices
+~/.local/bin/wingsuit doctor
+~/.local/bin/wingsuit devices
+~/.local/bin/wingsuit allow travel-phone
+~/.local/bin/wingsuit allow travel-laptop
+~/.local/bin/wingsuit login on
+~/.local/bin/wingsuit start
+~/.local/bin/wingsuit status
 ```
 
-If the command isn't found, use `"$HOME/.local/bin/wingsuit"` or add `~/.local/bin` to your PATH. The installer leaves your shell profile alone. The checkout can be moved after installation.
-
-Find the sender by name and verify its ID or Tailscale IP. The local approval stores the stable device ID. For example, to allow a phone and a laptop on this Mac, substitute their actual Tailscale names below.
-
-```sh
-wingsuit allow travel-phone
-wingsuit allow travel-laptop
-wingsuit login on
-wingsuit start
-wingsuit status
-```
-
-Login startup is optional. It runs when you log into the Mac. For first-time Serve setup, use `wingsuit run` in a Terminal and follow Tailscale’s instructions if prompted. Stop the interactive process with Ctrl+C before using `wingsuit start`.
+Login startup is optional. For first-time Serve setup, use `wingsuit run` in a Terminal and follow Tailscale’s instructions if prompted. Stop the interactive process with Ctrl+C before using `wingsuit start`.
 
 ## 3. Send audio
 
@@ -88,11 +90,9 @@ Reload the studio dashboard after changing links. Use **Your Macs** on desktop o
 
 Change **Input** to switch microphones, even while streaming. Start with **Input gain** at 0 dB. Reduce gain if “Too loud” appears. Each browser stores its own preferences. In **Settings**, choose system, light or dark mode. Request noise suppression, echo cancellation and automatic gain control where supported. These processing options apply on new capture. Screen wake lock is best effort. Auto-stop counts muted time and can end sessions after 5, 15, 30 or 60 minutes. It does not quit Skydive.
 
-## Updates and migration
+## Updates
 
-From the checkout run `git pull --ff-only`, then `./install.sh` and `wingsuit start`. Stop the microphone first. Reload any open dashboard. After a Node upgrade, rerun the installer if Node's executable moved. Upgrading removes the old Wingsuit Controls app. If you granted that app access in a previous release, you can remove its entry under **Privacy & Security** in [System & App Protection Override](https://support.apple.com/en-us/149699) or Accessibility, depending on your macOS version.
-
-Upgrading the original MicRelay installation copies approved IDs, preserves login startup and restarts the receiver if it was running. The original command and its managed files are retired after migration. Your private URL stays the same. The new app imports existing browser audio preferences. An older Home Screen icon may need to be removed and added again to display the new name and artwork.
+Stop streaming first. Extract the next Mac download and run `./wingsuit install` from that folder. Existing device approvals, links and the login preference stay in place. A running receiver restarts after the update. Check `~/.local/bin/wingsuit status` and reload any open dashboard.
 
 ## Troubleshooting and removal
 

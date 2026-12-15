@@ -12,7 +12,7 @@ static NSRunningApplication *skydive(void) {
 // does not imply that Voice mode is unmuted or that speech was recognized.
 static const char *inputStatus(pid_t pid) {
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140200
-    if (@available(macOS 14.2, *)) {
+    if ([[NSProcessInfo processInfo] isOperatingSystemAtLeastVersion:(NSOperatingSystemVersion){14, 2, 0}]) {
         AudioObjectID process = kAudioObjectUnknown;
         UInt32 size = sizeof(process);
         AudioObjectPropertyAddress key = { kAudioHardwarePropertyTranslatePIDToProcessObject,
@@ -47,7 +47,7 @@ static const char *inputStatus(pid_t pid) {
     return NULL;
 }
 
-int main(int argc, const char *argv[]) {
+int wingsuit_skydive(int argc, const char *argv[]) {
     @autoreleasepool {
         if (argc != 2 || (strcmp(argv[1], "status") && strcmp(argv[1], "close"))) return 2;
         NSRunningApplication *app = skydive();

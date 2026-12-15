@@ -1,0 +1,14 @@
+{
+  "name": "wingsuit-browser-tests",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "cd .. && cargo build --locked --example fixture && node --test --test-timeout=15000 test/*.test.js",
+    "browser": "cd .. && cargo build --locked --example fixture && node test/browser.js && node test/multi.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0",
+    "ws": "8.23.2"
+  }
+}

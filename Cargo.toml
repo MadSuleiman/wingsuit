@@ -1,0 +1,30 @@
+[package]
+name = "wingsuit"
+version = "1.0.0"
+edition = "2024"
+authors = ["Ahmad Suleiman"]
+description = "Browser microphone pass-through to remote Macs over Tailscale"
+license = "GPL-3.0-only"
+repository = "https://github.com/MadSuleiman/wingsuit"
+publish = false
+
+[dependencies]
+anyhow = "1"
+async-trait = "0.1"
+axum = { version = "0.8", default-features = false, features = ["http1","tokio","ws"] }
+hyper = { version = "1", features = ["server","http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+tokio = { version = "1", features = ["rt","net","time","macros","io-util","process","signal","sync"] }
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1
+opt-level = "s"

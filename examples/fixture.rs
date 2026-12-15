@@ -1,0 +1,110 @@
+// Test executable only. Real HTTP/WS stack, disposable network map, no audio or app control.
+use anyhow::{Result, ensure};
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use std::{fs, net::IpAddr, path::PathBuf, sync::Arc};
+use tokio::net::TcpListener;
+use wingsuit::{
+    relay::{Audio, Identity, Platform, Relay},
+    state::{List, Store, atomic},
+};
+
+#[derive(Clone)]
+struct Fake(Store);
+impl Fake {
+    fn options(&self) -> Value {
+        serde_json::from_slice(&fs::read(self.0.0.join("options")).unwrap()).unwrap()
+    }
+    fn record(&self, f: impl FnOnce(&mut Value)) {
+        let path = self.0.0.join("stats");
+        let mut obj: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        f(&mut obj);
+        atomic(&path, &serde_json::to_vec(&obj).unwrap()).unwrap();
+    }
+}
+fn inc(v: &mut Value, key: &str) {
+    v[key] = json!(v[key].as_u64().unwrap_or(0) + 1)
+}
+struct Discard(Fake);
+impl Drop for Discard {
+    fn drop(&mut self) {
+        self.0.record(|s| inc(s, "closed"))
+    }
+}
+#[async_trait]
+impl Audio for Discard {
+    fn alive(&mut self) -> bool {
+        true
+    }
+    async fn write(&mut self, pcm: Option<&[u8]>) -> Result<()> {
+        self.0.record(|s| {
+            if let Some(b) = pcm {
+                inc(s, "packets");
+                if b.iter().any(|v| *v != 0) {
+                    inc(s, "nonzero")
+                }
+                let sample = i16::from_le_bytes([b[120], b[121]]) as i64;
+                s["lastSample"] = json!(sample);
+                s["maxSample"] = json!(sample.max(s["maxSample"].as_i64().unwrap_or(0)));
+            } else {
+                inc(s, "flushed")
+            }
+        });
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl Platform for Fake {
+    async fn identify(&self, ip: IpAddr) -> Option<Identity> {
+        let opts = self.options();
+        let id = opts["peers"][ip.to_string()].as_str()?.to_owned();
+        if !self.0.ids(List::Senders).ok()?.contains(&id) {
+            return None;
+        }
+        Some(Identity {
+            id,
+            links: serde_json::from_value(opts["linked"].clone()).ok()?,
+        })
+    }
+    async fn audio(&self) -> Result<Box<dyn Audio>> {
+        let sink = Discard(self.clone());
+        self.record(|s| inc(s, "opened"));
+        ensure!(self.options()["fail"] != true, "Simulated driver failure");
+        Ok(Box::new(sink))
+    }
+    async fn status(&self) -> Result<String> {
+        self.record(|s| inc(s, "status"));
+        if self.options()["slow"] == true {
+            tokio::time::sleep(std::time::Duration::from_millis(350)).await;
+        }
+        Ok("running".into())
+    }
+    async fn quit(&self) -> Result<String> {
+        self.record(|s| inc(s, "close"));
+        Ok("closed".into())
+    }
+    async fn open(&self, combined: bool) -> Result<()> {
+        self.record(|s| {
+            inc(s, "launches");
+            if combined {
+                s["firstLaunchPackets"] = s["packets"].clone()
+            }
+        });
+        ensure!(
+            self.options()["failLaunch"] != true,
+            "Simulated launch failure"
+        );
+        Ok(())
+    }
+}
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<()> {
+    let args: Vec<_> = std::env::args().collect();
+    let dir = PathBuf::from(&args[1]);
+    let fake = Fake(Store(dir));
+    let relay: Arc<Relay> = Relay::new(args[2].clone(), Box::new(fake));
+    let socket = TcpListener::bind("127.0.0.1:0").await?;
+    println!("{}", socket.local_addr()?.port());
+    relay.serve(socket).await
+}

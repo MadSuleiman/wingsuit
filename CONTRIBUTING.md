@@ -4,20 +4,43 @@ Start with the [design notes](docs/design.md). Keep the receiver independent of 
 
 ## Local development
 
-Use Node.js 22 or newer, npm and OpenSSL. The native receiver and helper also require macOS and Xcode command line tools.
+On macOS, install Apple’s command line tools and current stable Rust with Cargo. Run the following from the checkout.
 
 ```sh
-npm ci --ignore-scripts
-npm test
-npm run test:audio
-npx --no-install playwright-core install chromium webkit
-npm run test:browser
-npm run test:multi
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+./build.sh
+./test/install.sh
 ```
 
-Set `USE_CHROME=1` to use installed Chrome. The browser tests create temporary HTTPS listeners on loopback, simulate device addresses, supply synthetic samples, and replace all Skydive actions. The multi-receiver test uses reserved localhost names in Chromium and separate loopback ports in mobile WebKit. These tests never use the real microphone or authorize real devices. Set `SHOTS` to an existing private directory for screenshots. Review them before publishing.
+The install test uses a disposable home and a restricted PATH. For a real installation from source, run `./install.sh` followed by `~/.local/bin/wingsuit setup`. You can also run the source bundle from a release with `cargo build --release --locked --offline`. The release source archive includes the Rust dependency sources and Cargo configuration for offline builds.
 
-On a test Mac without a running Wingsuit login job, use `./test/install.sh` and `./test/migrate.sh`. They use disposable home directories, but macOS launch agent labels are shared within a login session. For a manual test, run `npm run build`, then `npm start`. This starts a real Tailscale route using the current account’s allowlist. Stop any installed receiver first and use Ctrl+C to finish.
+### Browser and protocol tests
+
+Only the development tests below use Node.js 22 or later, npm and OpenSSL. Run them from the checkout with Cargo available.
+
+```sh
+npm --prefix test ci --ignore-scripts
+npm --prefix test test
+./test/node_modules/.bin/playwright-core install chromium webkit
+npm --prefix test run browser
+```
+
+Set `USE_CHROME=1` to use installed Chrome. The tests forward local TLS connections to the Rust receiver in `examples/fixture.rs`. This executable uses the production HTTP and WebSocket implementations with simulated peers, audio sinks and Skydive actions. It never starts a Tailscale route or requests a real microphone. Set `SHOTS` to an existing private folder for test screenshots. Review screenshots before publishing.
+
+### Build a Mac release
+
+Use a clean checkout with Python 3, Xcode command line tools and the two Mac Rust targets.
+
+```sh
+rustup target add aarch64-apple-darwin x86_64-apple-darwin
+./scripts/package.sh
+cd dist
+shasum -a 256 -c SHA256SUMS
+```
+
+The packaging script combines both slices, applies an ad hoc signature, tests installation and writes the universal ZIP, corresponding source with vendored dependencies, and checksums. It does not notarize or publish. Test the extracted files before uploading them.
 
 ## Pull requests
 

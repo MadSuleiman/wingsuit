@@ -1,37 +1,43 @@
 #!/bin/sh
-# Exercise the installed launcher in a throwaway home. Never start a service.
+# The real account's access list and service remain untouched.
 set -eu
 cd "$(dirname "$0")/.."
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/wingsuit-home.XXXXXXXX")
-trap 'rm -rf "$scratch"' EXIT
-export npm_config_cache="${npm_config_cache:-$HOME/.npm}"
-export HOME="$scratch"
-root="$HOME/Library/Application Support/Wingsuit"
+binary=${1:-${CARGO_TARGET_DIR:-target}/release/wingsuit}
+sandbox=$(mktemp -d "${TMPDIR:-/tmp}/wingsuit-install.XXXXXXXX")
+trap 'rm -rf "$sandbox"' EXIT
+export HOME="$sandbox/Test & Spaces" PATH=/usr/bin:/bin:/usr/sbin:/sbin
+mkdir -p "$HOME/.local/bin"
 app="$HOME/.local/bin/wingsuit"
-./install.sh
-"$app" help >/dev/null
-test -x "$root/app/receiver"
-test -x "$root/app/skydive-control"
-test ! -e "$root/app/Wingsuit Controls.app"
-if "$app" help | grep -q "wingsuit permissions"; then exit 1; fi
-test ! -d "$root/app/node_modules/playwright-core"
-test ! -f "$root/access.json"
+dir="$HOME/Library/Application Support/Wingsuit"
+agent="$HOME/Library/LaunchAgents/local.wingsuit.receiver.plist"
+touch "$app"
+if "$binary" install 2>/dev/null; then exit 1; fi
+test -f "$app"
+rm "$app"
+"$binary" install
+test -x "$app"
+test ! -d "$dir/app"
+test ! -e "$agent"
+"$app" --version
+"$app" self-test
 "$app" login on
-plist="$HOME/Library/LaunchAgents/local.wingsuit.receiver.plist"
-/usr/bin/plutil -lint "$plist"
+plutil -lint "$agent"
+test "$(plutil -extract ProgramArguments.0 raw "$agent")" = "$dir/wingsuit"
+printf '[{"id":"nExampleSender"}]\n' > "$dir/access.json"
+printf '[{"id":"nExampleReceiver"}]\n' > "$dir/links.json"
+"$binary" install
+grep -q nExampleSender "$dir/access.json"
+grep -q nExampleReceiver "$dir/links.json"
+test -f "$agent"
 "$app" login off
-test ! -e "$plist"
-touch "$root/unrelated" "$HOME/.local/bin/unrelated"
-printf '[]\n' > "$root/access.json"
-./install.sh
-test -e "$root/access.json"
+test ! -e "$agent"
 "$app" login on
-./uninstall.sh
-./uninstall.sh
+touch "$dir/other"
+"$app" uninstall
+test -f "$dir/other"
 test ! -L "$app"
-test ! -e "$plist"
-test ! -e "$root/app"
-test ! -e "$root/access.json"
-test -f "$root/unrelated"
-test -f "$HOME/.local/bin/unrelated"
-echo "Install, upgrade, login and two removals passed."
+test ! -e "$agent"
+test ! -f "$dir/wingsuit"
+test ! -f "$dir/access.json"
+test ! -f "$dir/links.json"
+echo "Standalone install, repeat install, login, ownership checks and uninstall passed."

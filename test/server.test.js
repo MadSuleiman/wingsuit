@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { request } from 'node:https'
+import { readFileSync, readdirSync } from 'node:fs'
 import { connect } from 'node:net'
 import WebSocket from 'ws'
 import { harness, peer, otherPeer, address } from './harness.js'
@@ -19,9 +20,12 @@ function http(h, path, headers = {}, body = null) {
       rejectUnauthorized: false, agent: false, method: body == null ? 'GET' : 'POST',
       headers: { Origin: h.origin, ...headers }
     }, res => {
-      let data = ''
-      res.on('data', chunk => { data += chunk })
-      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, data }))
+      const chunks = []
+      res.on('data', chunk => chunks.push(chunk))
+      res.on('end', () => {
+        const bytes = Buffer.concat(chunks)
+        resolve({ status: res.statusCode, headers: res.headers, bytes, data: bytes.toString() })
+      })
     })
     req.on('error', reject)
     req.end(body)
@@ -69,7 +73,11 @@ test('no raw HTTP or cross-site WebSocket bypass', async t => {
   const raw = connect(h.server.server.address().port, '127.0.0.1')
   raw.write('GET / HTTP/1.1\r\nHost: ' + h.host + '\r\nX-Forwarded-For: ' + address + '\r\n\r\n')
   raw.resume()
-  await once(raw, 'close')
+  // An immediate rejection with unread bytes may end with TCP reset.
+  await new Promise((resolve, reject) => {
+    raw.once('error', error => { if (error.code !== 'ECONNRESET') reject(error) })
+    raw.once('close', resolve)
+  })
   assert.equal(raw.bytesRead, 0)
   await once(client(h, 'start', 'https://other.test'), 'error')
   assert.equal(h.stats.opened, 0)
@@ -108,7 +116,7 @@ test('driver failure, malformed audio and lost network identity release the rece
   assert.equal((await once(bad, 'close'))[0], 4000)
   const live = client(h)
   await once(live, 'message')
-  h.peers.clear()
+  h.options.peers = {}
   assert.equal((await once(live, 'close'))[0], 4003)
   assert.equal(h.stats.closed, 3)
 })
@@ -153,16 +161,6 @@ test('an abrupt browser loss frees the only source for another connection', asyn
 })
 
 const launchHeaders = { 'X-Wingsuit-Action': 'open' }
-
-test('the Skydive action has one fixed launch target and no shell', async () => {
-  const { openSkydive } = await import('../lib/skydive.js')
-  let call
-  await openSkydive((...args) => { call = args })
-  assert.equal(call[0], '/usr/bin/open')
-  assert.deepEqual(call[1], ['-b', 'com.openai.sky.dive'])
-  assert(!call[2].shell)
-  assert(call[2].timeout > 0)
-})
 
 test('Skydive requires device approval, exact origin and an explicit empty action', async t => {
   const h = await setup(t)
@@ -256,27 +254,18 @@ test('combined launch requires actual unmuted audio and rejects remote authoriza
 })
 
 test('mute during a pending launch cancels the open request even after an immediate unmute', async t => {
-  const started = Promise.withResolvers(), resume = Promise.withResolvers()
-  const h = await harness('127.0.0.1', {
-    async combined(live) {
-      started.resolve()
-      await resume.promise
-      return live() ? 'running' : 'cancelled'
-    }
-  })
-  t.after(() => { resume.resolve(); h.close() })
-  h.access.allow(peer)
+  const h = await setup(t)
+  h.options.slow = true
   const live = client(h)
   await once(live, 'message')
   live.send(Buffer.alloc(1920))
   await once(live, 'message')
   const pending = http(h, '/skydive', { 'X-Wingsuit-Action': 'start' }, '')
-  await started.promise
+  while (!h.stats.status) await new Promise(done => setTimeout(done, 5))
   live.send('mute')
   live.send('unmute')
   live.send(Buffer.alloc(1920))
   assert.equal(String((await once(live, 'message'))[0]), 'receiving')
-  resume.resolve()
   assert.deepEqual(JSON.parse((await pending).data), { state: 'cancelled' })
   live.send('stop')
   await once(live, 'close')
@@ -299,4 +288,14 @@ test('a second approved sender cannot change or close the active sender’s Skyd
   assert.equal(h.stats.closed, 0)
   live.send('stop')
   await once(live, 'close')
+})
+
+test('the embedded dashboard, worklet, PWA assets and font match the original files', async t => {
+  const h = await setup(t)
+  const web = new URL('../web/', import.meta.url)
+  for (const file of readdirSync(web).filter(f => /\.(html|js|css|png|svg|webmanifest|woff2)$/.test(f))) {
+    const res = await http(h, file === 'index.html' ? '/' : '/' + file)
+    assert.equal(res.status, 200, file)
+    assert.deepEqual(res.bytes, readFileSync(new URL(file, web)), file)
+  }
 })

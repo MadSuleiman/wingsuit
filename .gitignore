@@ -1,9 +1,7 @@
-node_modules/
-receiver
+/target/
+/dist/
+/test/node_modules/
 .DS_Store
 *.log
 .env*
 /PLAN.md
-*.pkg
-/skydive-control
-/Wingsuit Controls.app/
