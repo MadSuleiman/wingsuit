@@ -61,7 +61,13 @@ impl Install {
     }
 
     pub fn is_current(&self) -> bool {
-        env::current_exe().is_ok_and(|p| p == self.bin)
+        // macOS can return the ~/.local/bin symlink used for invocation.
+        let Ok(installed) = self.bin.canonicalize() else {
+            return false;
+        };
+        env::current_exe()
+            .and_then(fs::canonicalize)
+            .is_ok_and(|p| p == installed)
     }
     pub fn running_here(&self) -> bool {
         self.running().is_some()

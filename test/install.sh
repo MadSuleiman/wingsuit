@@ -16,6 +16,20 @@ test -f "$app"
 rm "$app"
 "$binary" install
 test -x "$app"
+# No arguments in a Terminal should show help from the installed link,
+# while the unpacked executable offers first-run setup.
+expect -f - <<'CHECK'
+log_user 0
+set timeout 5
+spawn -noecho $env(HOME)/.local/bin/wingsuit
+expect {
+    -exact "Install Wingsuit for your Mac account?" {send "n\r"; exit 1}
+    -exact "wingsuit doctor" {}
+    timeout {exit 2}
+    eof {exit 3}
+}
+expect eof
+CHECK
 test ! -d "$dir/app"
 test ! -e "$agent"
 "$app" --version
