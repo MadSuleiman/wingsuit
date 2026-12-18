@@ -35,6 +35,8 @@ pub struct Identity {
 pub trait Audio: Send {
     async fn write(&mut self, pcm: Option<&[u8]>) -> Result<()>;
     fn alive(&mut self) -> bool;
+    // Queued ms, refill target ms, underrun count and discarded samples.
+    async fn stats(&mut self) -> Result<[u32; 4]>;
 }
 
 #[async_trait]
@@ -185,7 +187,7 @@ impl Relay {
             return deny();
         }
         if path == "/session" {
-            let mut state = json!({"busy":self.busy()});
+            let mut state = json!({"busy":self.busy(),"frameMs":10});
             if self.platform.controls() {
                 state["controls"] = json!(true);
             }
@@ -485,9 +487,11 @@ impl Relay {
         let start = timeout(Duration::from_secs(4), ws.recv())
             .await
             .map_err(|_| LOST)?;
-        let mut muted = match start {
-            Some(Ok(Message::Text(t))) if t == "start" => false,
-            Some(Ok(Message::Text(t))) if t == "start-muted" => true,
+        let (mut muted, fast) = match start {
+            Some(Ok(Message::Text(t))) if t == "start" => (false, false),
+            Some(Ok(Message::Text(t))) if t == "start-muted" => (true, false),
+            Some(Ok(Message::Text(t))) if t == "start-10" => (false, true),
+            Some(Ok(Message::Text(t))) if t == "muted-10" => (true, true),
             _ => return Err((4000, "Reload Wingsuit to update")),
         };
         if !self.trusted(ip, source).await.is_some_and(|i| i.id == id) {
@@ -519,6 +523,11 @@ impl Relay {
         let mut check = interval(Duration::from_secs(1));
         let mut last = Instant::now();
         let mut budget = 80.0_f64;
+        let mut last_audio: Option<Instant> = None;
+        let mut last_probe: Option<Instant> = None;
+        let mut jitter = 0.0_f64;
+        let frame_bytes = if fast { FRAME / 2 } else { FRAME };
+        let quota = if fast { 120.0 } else { 65.0 };
         let mut receiving = false;
         loop {
             let message = tokio::select! {
@@ -531,18 +540,23 @@ impl Relay {
                 }
                 incoming = ws.recv() => incoming,
             };
-            budget = (budget + last.elapsed().as_secs_f64() * 65.0).min(80.0) - 1.0;
+            budget = (budget + last.elapsed().as_secs_f64() * quota).min(80.0) - 1.0;
             last = Instant::now();
             if budget < 0.0 {
                 return Err((4000, "Too many messages"));
             }
             match message {
                 Some(Ok(Message::Binary(b))) => {
-                    if b.len() != FRAME {
+                    if b.len() != frame_bytes {
                         return Err((4000, "Invalid audio frame"));
                     }
                     if muted {
                         continue;
+                    }
+                    if let Some(prev) = last_audio.replace(last) {
+                        let gap = last.duration_since(prev).as_secs_f64() * 1000.0;
+                        let delta = (gap - frame_bytes as f64 / 96.0).abs();
+                        jitter += (delta - jitter) / 16.0;
                     }
                     sink.write(Some(&b)).await.map_err(|_| DRIVER)?;
                     if !receiving {
@@ -553,6 +567,8 @@ impl Relay {
                 }
                 Some(Ok(Message::Text(t))) => match t.as_str() {
                     "mute" => {
+                        last_audio = None;
+                        jitter = 0.;
                         muted = true;
                         receiving = false;
                         self.active.lock().unwrap().as_mut().unwrap().receiving = false;
@@ -561,6 +577,25 @@ impl Relay {
                         sink.write(None).await.map_err(|_| DRIVER)?;
                     }
                     "unmute" => muted = false,
+                    "probe" if fast => {
+                        if last_probe
+                            .is_some_and(|t: Instant| t.elapsed() < Duration::from_millis(300))
+                        {
+                            return Err((4000, "Too many probes"));
+                        }
+                        last_probe = Some(last);
+                        let [queued, target, underruns, skipped] =
+                            sink.stats().await.map_err(|_| DRIVER)?;
+                        let report = json!({"queued":queued,"target":target,"underruns":underruns,
+                            "skipped":skipped/48,"jitter":(jitter*10.).round()/10.});
+                        timeout(
+                            Duration::from_secs(2),
+                            ws.send(Message::Text(report.to_string().into())),
+                        )
+                        .await
+                        .map_err(|_| LOST)?
+                        .map_err(|_| LOST)?;
+                    }
                     "ping" => send(ws, "pong").await?,
                     "stop" => return Err((1000, "Stopped")),
                     _ => return Err((4000, "Unknown command")),

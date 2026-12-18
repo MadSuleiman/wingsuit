@@ -29,7 +29,39 @@ For microphone pass-through, tap **Mic only**, allow browser microphone access, 
 
 To speak to Skydive, choose **Start mic + open Skydive**. If it opens in typing mode, click its microphone icon or press **⌘D** while Skydive is active on the Mac. You can do this through your remote desktop. The standard installation works without app control permission. The optional helper needs permission for Skydive alone.
 
-**Upgrading from 1.0.0?** Stop streaming, unzip the new download and run `./wingsuit install` from the extracted folder. Your approvals, linked Macs and startup setting carry over. Reload the dashboard and follow the steps below to enable the new controls.
+**Upgrading from an earlier release?** Stop streaming and run `./wingsuit install` from the new download on each Mac. Your approvals, linked Macs and startup setting carry over. Reload the dashboard or reopen the Home Screen app to use 10 ms frames with updated receivers.
+
+## Stream diagnostics
+
+Start the mic and expand **Stream diagnostics** under the Skydive controls. Readings refresh about every two seconds. When you stream to several Macs, the collapsed panel shows the slowest round trip. Expand it to compare destinations.
+
+<img align="right" width="222" src="docs/diagnostics.png" alt="Wingsuit on a phone with the stream diagnostics panel expanded using test data">
+
+- **Round trip (RTT)** measures how long a probe takes to reach the receiver and come back, including processing and queueing. It does not measure the time from your mic to a Mac app.
+- **Jitter** shows how much the spacing between arriving audio frames varies.
+- **Buffer** shows queued audio and the current target. A reading of `18 / 30 ms` means 18 ms is queued against a 30 ms target. It’s normal for the queue to dip below the target during playback.
+- **Gaps** counts how often the Mac ran out of audio during playback.
+- **Skipped** totals the milliseconds of audio Wingsuit discarded to keep a backlog from delaying your voice.
+
+If speech cuts out, watch **Gaps** and **Skipped** while you speak. If only one Mac’s counters climb, check its connection first. Counters reset when you reconnect. Older receivers show only round trip and audio skipped by the sender.
+
+<br clear="right">
+
+## Latency before and after
+
+Wingsuit 1.2.0 sends **10 ms frames** and starts playback with **30 ms buffered**. Version 1.1.0 used 20 ms frames and a fixed 60 ms starting buffer. Each Mac can now raise its target to 90 ms after interruptions and lower it again as delivery stabilizes.
+
+| Test profile | 1.1.0 median | 1.2.0 median | Reduction |
+| --- | ---: | ---: | ---: |
+| No added network delay | 67.0 ms | 37.7 ms | 44% |
+| Simulated Wi-Fi | 87.0 ms | 57.0 ms | 34% |
+| Wi-Fi with repeated 70 ms stalls | 115.8 ms | 109.4 ms | 6% |
+
+The table averages the median delay from synthetic input to scheduled playback across 16 simulated audio callback timings. A separate test through the Rust receiver over local TLS and WebSockets also measured **34% lower delay** under simulated Wi-Fi, from 92.8 to 61.4 ms. Neither test includes a physical microphone or the receiving app.
+
+**The trade-off is most visible during stalls.** Across two timed stress runs, gaps fell from four to three, but total silence rose from 46 to 81 ms. A smaller starting buffer leaves less protection against the first interruption.
+
+[Benchmark methods and full results](docs/performance.md) · [1.1.0 raw measurements](docs/perf-before.jsonl) · [1.2.0 raw measurements](docs/perf-after.jsonl)
 
 ## Resume Skydive from your phone
 

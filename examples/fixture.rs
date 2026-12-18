@@ -25,6 +25,28 @@ impl Fake {
 fn inc(v: &mut Value, key: &str) {
     v[key] = json!(v[key].as_u64().unwrap_or(0) + 1)
 }
+// Optional local benchmark renderer. No device I/O or real sender data.
+struct Renderer(std::process::Child);
+#[async_trait]
+impl Audio for Renderer {
+    async fn stats(&mut self) -> Result<[u32; 4]> {
+        Ok([18, 30, 0, 0])
+    }
+    fn alive(&mut self) -> bool {
+        self.0.try_wait().is_ok_and(|s| s.is_none())
+    }
+    async fn write(&mut self, pcm: Option<&[u8]>) -> Result<()> {
+        use std::io::Write;
+        self.0.stdin.as_mut().unwrap().write_all(pcm.unwrap())?;
+        Ok(())
+    }
+}
+impl Drop for Renderer {
+    fn drop(&mut self) {
+        drop(self.0.stdin.take());
+        let _ = self.0.wait();
+    }
+}
 struct Discard(Fake);
 impl Drop for Discard {
     fn drop(&mut self) {
@@ -33,6 +55,9 @@ impl Drop for Discard {
 }
 #[async_trait]
 impl Audio for Discard {
+    async fn stats(&mut self) -> Result<[u32; 4]> {
+        Ok([18, 30, 0, 0])
+    }
     fn alive(&mut self) -> bool {
         true
     }
@@ -68,6 +93,14 @@ impl Platform for Fake {
         })
     }
     async fn audio(&self) -> Result<Box<dyn Audio>> {
+        if let Some(path) = std::env::var_os("WINGSUIT_TEST_RENDERER") {
+            let log = fs::File::create(self.0.0.join("rendered"))?;
+            let child = std::process::Command::new(path)
+                .stdin(std::process::Stdio::piped())
+                .stdout(log)
+                .spawn()?;
+            return Ok(Box::new(Renderer(child)));
+        }
         let sink = Discard(self.clone());
         self.record(|s| inc(s, "opened"));
         ensure!(self.options()["fail"] != true, "Simulated driver failure");

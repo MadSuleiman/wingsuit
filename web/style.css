@@ -289,3 +289,13 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
   flex: 1 0 auto; color: var(--ink); background: var(--paper);
 }
 .voicePanel.paused button:last-child { background: var(--primary); color: var(--contrast) }
+
+#performance { margin-top: 14px; border-top: 1px solid var(--line); padding-block: 5px }
+#performance summary { cursor: pointer; font-weight: 620; padding-block: 11px; font-size: 15px }
+#latency { float: right; color: var(--primary); font-variant-numeric: tabular-nums; font-size: 14px }
+#metrics section { padding: 12px 14px; background: var(--soft); border-radius: 14px; margin-bottom: 8px }
+#metrics strong { font-size: 14px; white-space: normal; overflow-wrap: anywhere }
+#metrics dl { display: grid; grid-template-columns: 1fr auto; gap: 4px; font-size: 14px; margin: 7px 0 0 }
+#metrics dt, #performance p { color: var(--sub) }
+#metrics dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
+#performance p { font-size: 13px; margin: 9px 0 }

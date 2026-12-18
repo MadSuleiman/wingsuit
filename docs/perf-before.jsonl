@@ -1,0 +1,6 @@
+{"profile":"local","packets":514,"median":65.9,"p95":66,"max":66,"missing":0,"gaps":0,"silenceMs":0}
+{"profile":"wifi","packets":514,"median":93,"p95":93.1,"max":93.1,"missing":0,"gaps":0,"silenceMs":0}
+{"profile":"stalls","packets":514,"median":116.1,"p95":116.1,"max":116.1,"missing":0,"gaps":2,"silenceMs":23}
+{"profile":"local","packets":514,"median":72.2,"p95":72.2,"max":72.2,"missing":0,"gaps":0,"silenceMs":0}
+{"profile":"wifi","packets":514,"median":92.6,"p95":92.7,"max":92.7,"missing":0,"gaps":0,"silenceMs":0}
+{"profile":"stalls","packets":514,"median":116.1,"p95":116.1,"max":116.1,"missing":0,"gaps":2,"silenceMs":23}

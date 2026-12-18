@@ -1,12 +1,14 @@
 // One browser capture, one independent connection per destination. A stalled
 // receiver loses its own late packets and cannot hold up the other Macs.
 export class Fleet {
-  constructor({ onChange, onEmpty, onReady, onAudio, socket = url => new WebSocket(url) }) {
+  constructor({ onChange, onEmpty, onReady, onAudio, onStats, fast = () => true, socket = url => new WebSocket(url) }) {
     this.change = onChange
     this.empty = onEmpty
     this.ready = onReady
     this.audio = onAudio
     this.socket = socket
+    this.fast = fast
+    this.stats = onStats
     this.routes = new Map()
   }
 
@@ -17,7 +19,7 @@ export class Fleet {
     }
     for (const host of hosts) {
       if (this.routes.has(host)) continue
-      const link = { host, last: Date.now(), ready: false, receiving: false }
+      const link = { host, fast: this.fast(host), skipped: 0, last: Date.now(), ready: false, receiving: false }
       this.routes.set(host, link)
       this.change(host, 'connecting')
       try {
@@ -26,11 +28,20 @@ export class Fleet {
         ws.onopen = () => {
           if (!current()) return
           link.initialMute = this.muted
-          ws.send(this.muted ? 'start-muted' : 'start')
+          ws.send(link.fast ? (this.muted ? 'muted-10' : 'start-10') : (this.muted ? 'start-muted' : 'start'))
         }
         ws.onmessage = ({ data }) => {
           if (!current()) return
           link.last = Date.now()
+          if (link.probe != null && (data === 'pong' || (typeof data === 'string' && data.startsWith('{')))) {
+            const rtt = Math.round(performance.now() - link.probe)
+            link.probe = null
+            let report = {}
+            if (data !== 'pong') {
+              try { report = JSON.parse(data) } catch { return }
+            }
+            this.stats?.(host, { ...report, rtt, senderSkipped: link.skipped })
+          }
           if (data === 'ready' && !link.ready) {
             link.ready = true
             clearTimeout(link.timeout)
@@ -75,6 +86,7 @@ export class Fleet {
     this.muted = value
     for (const link of this.routes.values()) {
       if (!link.ready || link.ws.readyState !== 1) continue
+      link.partial = null
       link.receiving = false
       link.ws.send(value ? 'mute' : 'unmute')
       this.change(link.host, value ? 'muted' : 'connected')
@@ -83,8 +95,24 @@ export class Fleet {
 
   write(pcm) {
     if (this.muted) return
-    for (const { ws, ready } of this.routes.values()) {
-      if (ready && ws.readyState === 1 && ws.bufferedAmount < 9600) ws.send(pcm)
+    for (const link of this.routes.values()) {
+      const { ws, ready } = link
+      if (!ready || ws.readyState !== 1) continue
+      // Limit each link to 40 ms of pending PCM. Never queue behind a slow Mac.
+      if (!pcm || ws.bufferedAmount >= 3840) {
+        link.skipped += link.partial ? 20 : 10
+        link.partial = null
+        continue
+      }
+      if (link.fast) ws.send(pcm)
+      else if (!link.partial) link.partial = pcm
+      else {
+        const pair = new Uint8Array(1920)
+        pair.set(new Uint8Array(link.partial))
+        pair.set(new Uint8Array(pcm), 960)
+        link.partial = null
+        ws.send(pair)
+      }
     }
   }
 
@@ -92,7 +120,10 @@ export class Fleet {
     for (const link of this.routes.values()) {
       if (!link.ready) continue
       if (now - link.last > 8000) this.fail(link, 'Connection lost. Reconnect to resume.')
-      else if (link.ws.readyState === 1) link.ws.send('ping')
+      else if (link.ready && link.ws.readyState === 1 && link.probe == null) {
+        link.probe = performance.now()
+        link.ws.send(link.fast ? 'probe' : 'ping')
+      }
     }
   }
 

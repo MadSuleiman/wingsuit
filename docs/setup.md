@@ -16,8 +16,8 @@ For general microphone pass-through, skip the Skydive steps and choose **Mic onl
 
 ### Guided setup
 
-1. On each Mac, download `Wingsuit-1.1.0-macos-universal.zip` from the [official release](https://github.com/MadSuleiman/wingsuit/releases/tag/v1.1.0). The source archives are for developers.
-2. You can verify the ZIP in Terminal with `shasum -a 256 ~/Downloads/Wingsuit-1.1.0-macos-universal.zip`. Match the result to its entry in the release’s `SHA256SUMS` file before opening it. A mismatch means you should discard the file.
+1. On each Mac, download `Wingsuit-1.2.0-macos-universal.zip` from the [official release](https://github.com/MadSuleiman/wingsuit/releases/tag/v1.2.0). The source archives are for developers.
+2. You can verify the ZIP in Terminal with `shasum -a 256 ~/Downloads/Wingsuit-1.2.0-macos-universal.zip`. Match the result to its entry in the release’s `SHA256SUMS` file before opening it. A mismatch means you should discard the file.
 3. Extract the ZIP and open **wingsuit**. You can also run `./wingsuit setup` in Terminal from the extracted folder. This opens an interactive installer under your own account. The download is ad hoc signed and has no Apple notarization. If macOS blocks it, review [Apple’s safety guidance](https://support.apple.com/en-us/102445) and the source before deciding whether to proceed.
 4. Confirm the install, then enter a sender’s exact Tailscale name, IP or stable ID. Verify the ID before approving it. Repeat for any additional senders and press Return on a blank line to finish. Anyone using an approved sender can send audio and open or quit Skydive.
 5. Choose whether to start at login. With at least one approved device the installer starts the receiver and prints the URL. To resume interrupted setup, run `~/.local/bin/wingsuit setup`.
@@ -54,6 +54,8 @@ Use the printed hostname and port, such as `https://studio-mini.example.ts.net:9
 2. Speak and check the waveform, **Receiving audio** beside the Mac, and the Mac’s input meter.
 3. On the remote Mac, select **BlackHole 2ch** in your app if it has its own input menu. For dictation, place the cursor in a text field and start dictation on the Mac. Wingsuit carries the audio and the receiving app handles transcription.
 4. Tap **Mute** to pause the stream or **Stop mic** to release the microphone.
+
+Expand [Stream diagnostics](../README.md#stream-diagnostics) during a session to check each receiver’s connection, buffer and playback gaps.
 
 ### Using Skydive
 

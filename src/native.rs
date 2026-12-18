@@ -11,7 +11,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
-    process::{Child, ChildStdin, Command},
+    process::{Child, ChildStdin, ChildStdout, Command},
     time::timeout,
 };
 use wingsuit::{
@@ -79,19 +79,39 @@ pub async fn audio_check(test: bool) -> Result<String> {
 struct Sink {
     child: Child,
     pipe: ChildStdin,
+    replies: ChildStdout,
 }
 #[async_trait]
 impl Audio for Sink {
     fn alive(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
+    async fn stats(&mut self) -> Result<[u32; 4]> {
+        timeout(Duration::from_millis(250), async {
+            self.pipe.write_all(&[2]).await?;
+            let mut stats = [0; 4];
+            for value in &mut stats {
+                *value = self.replies.read_u32_le().await?;
+            }
+            Ok(stats)
+        })
+        .await?
+    }
     async fn write(&mut self, pcm: Option<&[u8]>) -> Result<()> {
-        let mut buf = [0u8; 1921];
+        let mut buf = [0u8; 1922];
         let data = if let Some(pcm) = pcm {
-            ensure!(pcm.len() == 1920, "Unexpected packet size");
-            buf[0] = 1;
-            buf[1..].copy_from_slice(pcm);
-            &buf[..]
+            // A 20 ms sender supplies two native 10 ms frames.
+            ensure!(matches!(pcm.len(), 960 | 1920), "Unexpected packet size");
+            for (dst, src) in buf
+                .as_chunks_mut::<961>()
+                .0
+                .iter_mut()
+                .zip(pcm.as_chunks::<960>().0)
+            {
+                dst[0] = 1;
+                dst[1..].copy_from_slice(src);
+            }
+            &buf[..pcm.len() / 960 * 961]
         } else {
             &buf[..1]
         };
@@ -123,17 +143,14 @@ impl Platform for Mac {
             .spawn()?;
         let pipe = child.stdin.take().context("No Core Audio input pipe")?;
         let mut ready = [0; 6];
-        timeout(
-            Duration::from_secs(5),
-            child
-                .stdout
-                .take()
-                .context("Missing driver output")?
-                .read_exact(&mut ready),
-        )
-        .await??;
+        let mut replies = child.stdout.take().context("Missing driver output")?;
+        timeout(Duration::from_secs(5), replies.read_exact(&mut ready)).await??;
         ensure!(&ready == b"READY\n", "Core Audio start failed");
-        Ok(Box::new(Sink { child, pipe }))
+        Ok(Box::new(Sink {
+            child,
+            pipe,
+            replies,
+        }))
     }
 
     async fn status(&self) -> Result<String> {

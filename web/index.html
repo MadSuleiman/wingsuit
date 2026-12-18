@@ -75,6 +75,11 @@
           <div id="voicePanels" aria-live="polite"></div>
           <p id="launchNotice" role="status" hidden></p>
         </div>
+        <details id="performance" hidden>
+          <summary>Stream diagnostics <span id="latency">Measuring…</span></summary>
+          <div id="metrics"></div>
+          <p>Round trip includes receiver processing. Buffer shows queued audio and the refill target. Gaps count underruns since connecting. Skipped includes stale and congested audio.</p>
+        </details>
         <div id="mobileInput"></div>
       </div>
     </section>

@@ -22,6 +22,7 @@ const tasks = new Map()
 const skyResults = new Map()
 const panels = new Map()
 const enhanced = new Set()
+const fastReceivers = new Set()
 const watching = new Map()
 let checking = false
 const channels = document.querySelector('.channels')
@@ -56,7 +57,39 @@ function targetLabel(hosts) {
   return hosts.size + ' Macs'
 }
 
+function diagnostics() {
+  const links = [...(session?.fleet?.routes.values() || [])].filter(l => l.ready)
+  el('performance').hidden = !links.length
+  el('metrics').replaceChildren()
+  const rtts = links.filter(l => l.report).map(l => l.report.rtt)
+  el('latency').textContent = rtts.length ? Math.max(...rtts) + ' ms ' +
+    (links.length > 1 ? 'max RTT' : 'RTT') : 'Measuring…'
+  for (const {host,report,fast} of links) {
+    const row = document.createElement('section')
+    const name = document.createElement('strong')
+    name.textContent = macName(host) + ' · ' + (fast ? '10 ms' : '20 ms') + ' frames'
+    row.append(name)
+    if (report) {
+      const dl = document.createElement('dl')
+      const fields = [['Round trip', report.rtt + ' ms']]
+      if (fast) fields.push(['Jitter', report.jitter + ' ms'],
+        ['Buffer', report.queued + ' / ' + report.target + ' ms'],
+        ['Gaps', report.underruns])
+      fields.push([fast ? 'Skipped' : 'Sender skipped', (report.senderSkipped + (report.skipped || 0)) + ' ms'])
+      for (const [label,value] of fields) {
+        const dt = document.createElement('dt'), dd = document.createElement('dd')
+        dt.textContent = label
+        dd.textContent = value
+        dl.append(dt, dd)
+      }
+      row.append(dl)
+    }
+    el('metrics').append(row)
+  }
+}
+
 function syncSelection() {
+  diagnostics()
   el('host').textContent = targetLabel(selected)
   el('all').hidden = rows.size < 2
   el('all').disabled = rows.size === selected.size
@@ -163,6 +196,8 @@ async function initialize() {
       setStatus(host, 'checking')
       try {
         const status = host === home ? result : await request(host)
+        if (status.frameMs === 10) fastReceivers.add(host)
+        else fastReceivers.delete(host)
         if (status.controls) enhanced.add(host)
         else enhanced.delete(host)
         updateHint()
@@ -580,7 +615,7 @@ function begin(s) {
   wake()
   s.node.port.onmessage = ({ data }) => {
     if (session !== s || s.state !== 'live') return
-    if (s.ctx.currentTime - data.at > .2) return
+    if (s.ctx.currentTime - data.at > .06) return s.fleet.write(null)
     const now = Date.now()
     if (now >= s.until) return monitor(s)
     s.lastAudio = now
@@ -588,7 +623,7 @@ function begin(s) {
     const clip = el('clip')
     const isClipping = now < s.clipUntil
     if (clip.hidden === isClipping) clip.hidden = !isClipping
-    if (!reduceMotion.matches || (now - (s.lastPaint || 0) >= 200)) {
+    if (now - (s.lastPaint || 0) >= (reduceMotion.matches ? 200 : 20)) {
       meter(data.peak)
       s.lastPaint = now
     }
@@ -631,6 +666,13 @@ async function start(withSkydive) {
     s.node = new AudioWorkletNode(s.ctx, 'capture', { channelCount: 1, channelCountMode: 'explicit' })
     s.node.onprocessorerror = () => { if (s === session) stop('Audio processing stopped. Try starting again.') }
     s.fleet = new Fleet({
+      fast: host => fastReceivers.has(host),
+      onStats(host, report) {
+        const link = s.fleet.routes.get(host)
+        if (s !== session || !link) return
+        link.report = report
+        diagnostics()
+      },
       onChange(host, state, reason) {
         setStatus(host, state, reason)
         if (s !== session) return

@@ -10,18 +10,29 @@
 #include <string.h>
 #include <unistd.h>
 
-enum { packet = 960, preroll = 3 * packet, capacity = 8 * packet };
+enum { packet = 480, preroll = 3 * packet, capacity = 16 * packet };
 _Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "Lock-free audio counters required");
 static _Atomic unsigned long long written, played, discard;
 static int16_t samples[capacity];
+// The callback owns the playout policy. Only snapshots cross threads.
 static int buffering = 1;
+static unsigned goal = preroll, stable, starving;
+static _Atomic unsigned queued, target_ms = 30, underruns, skipped;
+static void snapshot(void) {
+    const uint32_t stats[] = {atomic_load(&queued), atomic_load(&target_ms),
+        atomic_load(&underruns), atomic_load(&skipped)};
+    if (fwrite(stats, sizeof stats, 1, stdout) == 1) fflush(stdout);
+}
 static unsigned rate = 48000, phase;
 static AudioUnit unit;
 static AudioDeviceID target;
 
 static void push(const int16_t *mono) {
     uint64_t end = atomic_load(&written);
-    if (end - atomic_load(&played) + packet > capacity) return;
+    if (end - atomic_load(&played) + packet > capacity) {
+        atomic_fetch_add(&skipped, packet);
+        return;
+    }
     // All writes are packet aligned, and the ring holds whole packets.
     memcpy(samples + end % capacity, mono, packet * sizeof(*mono));
     atomic_store(&written, end + packet);
@@ -31,9 +42,30 @@ static void fill(float *stereo, unsigned frames) {
     uint64_t start = atomic_load(&played);
     uint64_t floor = atomic_load(&discard);
     uint64_t end = atomic_load(&written);
-    if (start < floor) { start = floor; buffering = 1; phase = 0; }
-    if (end - start > 6 * packet) { start = end - preroll; phase = 0; }
-    if (end - start >= preroll) buffering = 0;
+    if (start < floor) { start = floor; buffering = 1; phase = stable = starving = 0; }
+    // Limit accumulated delay after a TCP backlog. Skip only whole packets.
+    if (end - start > 13 * packet) {
+        unsigned trim = (unsigned)((end - start - goal) / packet) * packet;
+        atomic_fetch_add(&skipped, trim);
+        start += trim;
+        phase = 0;
+    }
+    // Start playing again once the burst arrives. Build the rest of a
+    // large safety margin gradually instead of padding the gap with silence.
+    unsigned refill = goal > 5 * packet ? 5 * packet : goal;
+    if (end - start >= refill) {
+        buffering = 0;
+        starving = 0;
+    }
+    // Give a recovered path 10 seconds before lowering the refill target.
+    // Drain excess gradually using the resampler, without chopping words.
+    if (!buffering && goal > preroll && (stable += frames) >= 10 * rate) {
+        goal -= packet;
+        stable = 0;
+    }
+    unsigned step = 48000;
+    if (end - start > goal + 2 * packet) step += 240;
+    if (goal > preroll && end - start + packet < goal) step -= 480;
     unsigned i = 0;
     while (!buffering && i < frames && start < end) {
         // Match the existing device clock without changing global settings.
@@ -42,7 +74,7 @@ static void fill(float *stereo, unsigned frames) {
             value += (samples[(start + 1) % capacity] - value) * ((float)phase / rate);
         }
         value /= 32768.0f;
-        phase += 48000;
+        phase += step;
         start += phase / rate;
         phase %= rate;
         if (start > end) start = end;
@@ -50,9 +82,21 @@ static void fill(float *stereo, unsigned frames) {
         ++i;
     }
     if (i < frames) {
+        if (!buffering) {
+            atomic_fetch_add(&underruns, 1);
+            if (goal < 8 * packet) goal += (goal < 7 * packet ? 2 : 1) * packet;
+            stable = 0;
+        }
+        // Long gaps need more protection than a single late callback.
+        if (starving || !buffering) {
+            starving += frames - i;
+            if (starving >= rate / 40) { goal = 9 * packet; starving = 0; }
+        }
         memset(stereo + 2 * i, 0, (frames - i) * 2 * sizeof(float));
         buffering = 1;
     }
+    atomic_store(&target_ms, goal / 48);
+    atomic_store(&queued, (unsigned)(end - start) / 48);
     atomic_store(&played, start);
 }
 
@@ -172,12 +216,32 @@ static int selftest(void) {
     rate = 44100;
     push(input); push(input); push(input);
     uint64_t before = atomic_load(&played);
-    fill(output, 882);
+    fill(output, 441);
     if (atomic_load(&played) - before != packet || phase != 0) return 1;
     rate = 96000;
-    fill(output, 960);
-    if (atomic_load(&played) - before != packet + 480 || phase != 0) return 1;
-    puts("Offline PCM, stereo, sample rate, ring wrap and mute checks passed.");
+    fill(output, 480);
+    if (atomic_load(&played) - before != packet + 240 || phase != 0) return 1;
+    // Exercise starvation, rebuffering, gradual recovery, overflow and mute.
+    rate = 48000;
+    atomic_store(&discard, atomic_load(&written));
+    fill(output, packet);
+    if (atomic_load(&underruns) != 0) return 1;
+    for (int i=0; i<3; i++) push(input);
+    for (int i=0; i<6; i++) fill(output, packet);
+    if (atomic_load(&underruns) != 1 || atomic_load(&target_ms) != 90) return 1;
+    for (int i=0; i<5; i++) push(input);
+    for (int i=0; i<6100; i++) {
+        fill(output, packet);
+        push(input);
+    }
+    if (atomic_load(&target_ms) != 30 || atomic_load(&underruns) != 1) return 1;
+    for (int i=0; i<17; i++) push(input);
+    fill(output, packet);
+    if (!atomic_load(&skipped) || atomic_load(&queued) > 30) return 1;
+    atomic_store(&discard, atomic_load(&written));
+    fill(output, packet);
+    if (atomic_load(&queued) || atomic_load(&underruns) != 1) return 1;
+    puts("Offline PCM, resampling, adaptive buffering, overload and mute checks passed.");
     return 0;
 }
 
@@ -201,8 +265,9 @@ int wingsuit_audio(int argc, const char *argv[]) {
     unsigned char type;
     unsigned messages = 0;
     while (receive(&type, 1)) {
-        if (++messages % 50 == 0 && !routed()) break;
-        if (type == 0) atomic_store(&discard, atomic_load(&written));
+        if (++messages % 100 == 0 && !routed()) break;
+        if (type == 2) snapshot();
+        else if (type == 0) atomic_store(&discard, atomic_load(&written));
         else if (type == 1 && receive(mono, sizeof(mono))) push(mono);
         else break;
     }

@@ -1,4 +1,4 @@
-// Emit 20 ms of little-endian mono PCM per message. The fractional source
+// Emit 10 ms of little-endian mono PCM per message. The fractional source
 // position carries across render blocks, including 44.1 kHz Safari contexts.
 class Capture extends AudioWorkletProcessor {
   constructor() {
@@ -16,7 +16,7 @@ class Capture extends AudioWorkletProcessor {
   }
 
   reset() {
-    this.pcm = new Int16Array(960)
+    this.pcm = new Int16Array(480)
     this.index = 0
     this.peak = 0
   }
@@ -29,7 +29,7 @@ class Capture extends AudioWorkletProcessor {
         const x = this.previous + (sample - this.previous) * this.next
         this.pcm[this.index++] = Math.max(-32768, Math.min(32767, Math.round(x * 32768)))
         this.peak = Math.max(this.peak, Math.abs(x))
-        if (this.index === 960) {
+        if (this.index === 480) {
           const pcm = this.pcm.buffer
           this.port.postMessage({ pcm, peak: this.peak, at: currentTime }, [pcm])
           this.reset()
