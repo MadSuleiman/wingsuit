@@ -279,7 +279,7 @@ test('a second approved sender cannot change or close the active sender’s Skyd
   live.send(Buffer.alloc(1920))
   await once(live, 'message')
   h.options.ip = '100.88.77.67'
-  for (const action of ['open', 'start', 'status', 'close']) {
+  for (const action of ['open', 'start', 'status', 'close', 'start-voice', 'resume', 'continue', 'enable-voice', 'mute-voice']) {
     const res = await http(h, '/skydive', { 'X-Wingsuit-Action': action }, '')
     assert.equal(res.status, 409)
   }
@@ -298,4 +298,42 @@ test('the embedded dashboard, worklet, PWA assets and font match the original fi
     assert.equal(res.status, 200, file)
     assert.deepEqual(res.bytes, readFileSync(new URL(file, web)), file)
   }
+})
+
+test('optional controls need opt-in, an active sender and fresh unmuted audio', async t => {
+  const h = await setup(t)
+  const send = action => http(h, '/skydive', { 'X-Wingsuit-Action': action }, '')
+  const live = client(h)
+  await once(live, 'message')
+  for (const action of ['continue', 'resume', 'enable-voice', 'start-voice']) assert.equal((await send(action)).status, 409)
+  live.send(Buffer.alloc(1920))
+  await once(live, 'message')
+  assert.equal((await send('resume')).status, 503)
+  h.options.controls = true
+  await new Promise(resolve => setTimeout(resolve, 650))
+  assert.deepEqual(JSON.parse((await send('start-voice')).data), { state: 'listening' })
+  assert.equal(h.stats['control-voice'], 1)
+  assert.equal(h.stats.firstLaunchPackets, 1)
+  live.send('mute')
+  while (!h.stats.flushed) await new Promise(resolve => setTimeout(resolve, 5))
+  for (const action of ['continue', 'resume', 'enable-voice', 'start-voice']) assert.equal((await send(action)).status, 409)
+  live.send('stop')
+  await once(live, 'close')
+})
+
+test('cold background launcher reopens once and reports a pause without pressing any button', async t => {
+  const h = await setup(t)
+  h.options.cold = true
+  h.options.controls = true
+  h.options.panel = 'weekly-86'
+  const live = client(h)
+  await once(live, 'message')
+  live.send(Buffer.alloc(1920))
+  await once(live, 'message')
+  const response = await http(h, '/skydive', { 'X-Wingsuit-Action': 'start-voice' }, '')
+  assert.deepEqual(JSON.parse(response.data), { state: 'weekly-86' })
+  assert.equal(h.stats.launches, 2)
+  for (const key of ['voice', 'continue', 'resume']) assert.equal(h.stats['control-' + key], undefined)
+  live.send('stop')
+  await once(live, 'close')
 })

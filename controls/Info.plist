@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.madsuleiman.wingsuit.skydive</string>
+<key>CFBundleExecutable</key><string>WingsuitControls</string>
+<key>CFBundleName</key><string>Wingsuit Controls</string>
+<key>CFBundleDisplayName</key><string>Wingsuit Controls</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>27.3</string>
+<key>LSUIElement</key><true/>
+<key>NSAccessibilityUsageDescription</key><string>Wingsuit uses Skydive’s microphone and usage pause buttons when you request them. Choose Skydive only.</string>
+</dict></plist>

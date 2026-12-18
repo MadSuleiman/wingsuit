@@ -23,6 +23,8 @@ browser and Tailscale. The web app and audio support are inside wingsuit.
 4. Select Mic only for dictation, calls, or recording. For Skydive, choose
    Start mic + open Skydive. Press Command-D in Skydive to switch Voice mode.
    Stop mic and Quit Skydive are separate actions.
+   Optional macOS 27.3+ Voice and pause buttons require Skydive-only
+   permission. See Optional Skydive controls in the setup guide below.
 
 The download folder can be removed after installation.
 Check status with ~/.local/bin/wingsuit status

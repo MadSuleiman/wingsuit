@@ -16,8 +16,8 @@ For general microphone pass-through, skip the Skydive steps and choose **Mic onl
 
 ### Guided setup
 
-1. On each Mac, download `Wingsuit-1.0.0-macos-universal.zip` from the [official release](https://github.com/MadSuleiman/wingsuit/releases/tag/v1.0.0). The source archives are for developers.
-2. You can verify the ZIP in Terminal with `shasum -a 256 ~/Downloads/Wingsuit-1.0.0-macos-universal.zip`. Match the result to its entry in the release’s `SHA256SUMS` file before opening it. A mismatch means you should discard the file.
+1. On each Mac, download `Wingsuit-1.1.0-macos-universal.zip` from the [official release](https://github.com/MadSuleiman/wingsuit/releases/tag/v1.1.0). The source archives are for developers.
+2. You can verify the ZIP in Terminal with `shasum -a 256 ~/Downloads/Wingsuit-1.1.0-macos-universal.zip`. Match the result to its entry in the release’s `SHA256SUMS` file before opening it. A mismatch means you should discard the file.
 3. Extract the ZIP and open **wingsuit**. You can also run `./wingsuit setup` in Terminal from the extracted folder. This opens an interactive installer under your own account. The download is ad hoc signed and has no Apple notarization. If macOS blocks it, review [Apple’s safety guidance](https://support.apple.com/en-us/102445) and the source before deciding whether to proceed.
 4. Confirm the install, then enter a sender’s exact Tailscale name, IP or stable ID. Verify the ID before approving it. Repeat for any additional senders and press Return on a blank line to finish. Anyone using an approved sender can send audio and open or quit Skydive.
 5. Choose whether to start at login. With at least one approved device the installer starts the receiver and prints the URL. To resume interrupted setup, run `~/.local/bin/wingsuit setup`.
@@ -62,7 +62,20 @@ Use the printed hostname and port, such as `https://studio-mini.example.ts.net:9
 3. Tap **Check status** to refresh the result. **Skydive is running** confirms the process is open. **Skydive is using BlackHole 2ch** means macOS reported an active input on that device. Check Skydive itself for its mute state.
 4. Use **Quit** to close Skydive and **Stop mic** to release the browser microphone.
 
-Wingsuit never presses buttons or sends keystrokes on your Mac. No macOS Accessibility or System & App Protection Override access is required.
+### Optional Skydive controls
+
+Skydive can pause the task and stop listening while Wingsuit continues sending audio. We saw the same weekly prompt return after reopening Skydive, even after confirming it. [See the pause panel and how to resume](../README.md#resume-skydive-from-your-phone).
+
+The default install uses no app control permission. On macOS 27.3 or later with English Skydive controls, these steps enable the optional helper on one receiver. Repeat for other Macs as needed.
+
+1. Run `~/.local/bin/wingsuit controls install` on the Mac. The build must include the helper. Source builds need the macOS 27.3 SDK or later to include it.
+2. Open **System Settings → Privacy & Security → System & App Protection Override**. Click **+**, press **⌘⇧G** and enter `~/Library/Application Support/Wingsuit/Wingsuit Controls.app`.
+3. Select **Choose Apps**. Add only **Skydive**, choosing **Always** or **At Any Time**. Use **⌘⇧G** again for `~/.codex/skydive/Skydive.app` or `/Applications/ChatGPT.app/Contents/Resources/Skydive.app`, depending on the running copy. Leave full Mac access off. Verify the Wingsuit Controls list contains only Skydive.
+4. Run `~/.local/bin/wingsuit controls status`. Expect `scoped`. Reload the dashboard. **Start mic + Skydive Voice** requests Voice on enabled Macs after live audio arrives. Other receivers use their standard launch behavior. A muted start only opens Skydive.
+5. **Check status** refreshes the panel. During a live session Wingsuit also checks for pauses after opening or checking Skydive. Use **Continue** to press the usage prompt’s Continue button, or **Resume with mic** to request listening. Either can restore listening, resume work and use credits. Each button affects just its named Mac and requires live unmuted audio. If you already see a pause before streaming, start **Mic only** first.
+6. **Mute Skydive** turns off its listening separately from your browser mic. **Enable Voice** requests listening again. A changed launcher or unavailable control may require manual action. Close Skydive when finished.
+
+To disable, run `~/.local/bin/wingsuit controls remove` and remove the Wingsuit Controls entry in System Settings. Uninstalling Wingsuit removes the bundled helper too. If an update changes the helper, remove it and install the new copy, then verify its permission again.
 
 ## 4. Link and switch Macs
 

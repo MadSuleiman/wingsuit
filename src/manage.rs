@@ -75,7 +75,7 @@ impl Install {
     fn installed(&self) -> bool {
         fs::read_to_string(self.store.0.join(MARKER)).is_ok_and(|s| s == LABEL)
     }
-    fn require(&self) -> Result<()> {
+    pub fn require(&self) -> Result<()> {
         ensure!(self.installed(), "Run ./wingsuit install first.");
         private_dir(&self.store.0)
     }
@@ -345,6 +345,7 @@ impl Install {
         self.owned(&self.login)?;
         self.owned(&self.manual)?;
         self.stop()?;
+        crate::controls::remove(&self.store)?;
         if fs::read_link(&self.link).is_ok_and(|p| p == self.bin) {
             remove(&self.link)?
         }

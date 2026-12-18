@@ -78,7 +78,38 @@ impl Platform for Fake {
         if self.options()["slow"] == true {
             tokio::time::sleep(std::time::Duration::from_millis(350)).await;
         }
+        if self.options()["cold"] == true {
+            let stats: Value = serde_json::from_slice(&fs::read(self.0.0.join("stats"))?)?;
+            return Ok(if stats["launches"] == 0 {
+                "closed"
+            } else {
+                "background"
+            }
+            .into());
+        }
         Ok("running".into())
+    }
+    fn controls(&self) -> bool {
+        self.options()["controls"] == true
+    }
+    async fn control(&self, command: &str) -> Result<String> {
+        let options = self.options();
+        self.record(|s| inc(s, &format!("control-{command}")));
+        if command == "status" {
+            if options["cold"] == true {
+                let stats: Value = serde_json::from_slice(&fs::read(self.0.0.join("stats"))?)?;
+                if stats["launches"] == 1 {
+                    return Ok("unknown".into());
+                }
+            }
+            return Ok(options["panel"].as_str().unwrap_or("idle").into());
+        }
+        Ok(match command {
+            "voice" | "resume" => "listening",
+            "mute" | "continue" => "idle",
+            _ => "unknown",
+        }
+        .into())
     }
     async fn quit(&self) -> Result<String> {
         self.record(|s| inc(s, "close"));

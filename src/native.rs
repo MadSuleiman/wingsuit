@@ -139,6 +139,12 @@ impl Platform for Mac {
     async fn status(&self) -> Result<String> {
         output("__skydive", "status").await
     }
+    fn controls(&self) -> bool {
+        crate::controls::installed(&self.store)
+    }
+    async fn control(&self, command: &str) -> Result<String> {
+        crate::controls::invoke(&self.store, command).await
+    }
     async fn quit(&self) -> Result<String> {
         output("__skydive", "close").await
     }

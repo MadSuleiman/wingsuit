@@ -46,9 +46,21 @@ test -f "$agent"
 "$app" login off
 test ! -e "$agent"
 "$app" login on
+helper="$dir/Wingsuit Controls.app"
+test ! -e "$helper"
+if sw_vers -productVersion | awk -F. '{exit !(($1 > 27) || ($1 == 27 && $2 >= 3))}' && \
+    xcrun --show-sdk-version | awk -F. '{exit !(($1 > 27) || ($1 == 27 && $2 >= 3))}'; then
+  "$app" controls install
+  codesign --verify --strict --all-architectures "$helper"
+  "$app" controls install
+  "$app" controls remove
+  test ! -e "$helper"
+  "$app" controls install
+fi
 touch "$dir/other"
 "$app" uninstall
 test -f "$dir/other"
+test ! -e "$helper"
 test ! -L "$app"
 test ! -e "$agent"
 test ! -f "$dir/wingsuit"

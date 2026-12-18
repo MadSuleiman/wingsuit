@@ -42,6 +42,8 @@ pub trait Platform: Send + Sync {
     async fn identify(&self, ip: IpAddr) -> Option<Identity>;
     async fn audio(&self) -> Result<Box<dyn Audio>>;
     async fn status(&self) -> Result<String>;
+    fn controls(&self) -> bool;
+    async fn control(&self, command: &str) -> Result<String>;
     async fn quit(&self) -> Result<String>;
     async fn open(&self, combined: bool) -> Result<()>;
 }
@@ -184,6 +186,9 @@ impl Relay {
         }
         if path == "/session" {
             let mut state = json!({"busy":self.busy()});
+            if self.platform.controls() {
+                state["controls"] = json!(true);
+            }
             if !remote {
                 state["receivers"] = json!(identity.links)
             }
@@ -193,8 +198,18 @@ impl Relay {
             return reply.json(404, json!({}));
         }
         let action = header(&parts, "x-wingsuit-action").unwrap_or("");
-        if !matches!(action, "open" | "start" | "status" | "close")
-            || parts.headers.contains_key("transfer-encoding")
+        if !matches!(
+            action,
+            "open"
+                | "start"
+                | "status"
+                | "close"
+                | "start-voice"
+                | "continue"
+                | "resume"
+                | "enable-voice"
+                | "mute-voice"
+        ) || parts.headers.contains_key("transfer-encoding")
             || (parts.headers.contains_key("content-length")
                 && header(&parts, "content-length") != Some("0"))
         {
@@ -225,7 +240,14 @@ impl Relay {
         action: &str,
     ) -> Result<String, u16> {
         let generation = self.generation.load(std::sync::atomic::Ordering::Relaxed);
-        let combined = action == "start";
+        let combined = matches!(
+            action,
+            "start" | "start-voice" | "continue" | "resume" | "enable-voice"
+        );
+        let enhanced = matches!(
+            action,
+            "start-voice" | "continue" | "resume" | "enable-voice" | "mute-voice"
+        );
         if !self.allowed(id, combined, generation) {
             return Err(409);
         }
@@ -235,8 +257,21 @@ impl Relay {
         }
         *next = Instant::now() + Duration::from_millis(if action == "open" { 2000 } else { 600 });
         let p = &self.platform;
+        let controls = p.controls();
+        if enhanced && !controls {
+            return Err(503);
+        }
         match action {
+            "status" if controls => return p.control("status").await.map_err(|_| 503),
             "status" => return p.status().await.map_err(|_| 503),
+            "continue" | "resume" | "enable-voice" | "mute-voice" => {
+                let cmd = match action {
+                    "enable-voice" => "voice",
+                    "mute-voice" => "mute",
+                    other => other,
+                };
+                return self.press(cmd, ip, source, id, generation).await;
+            }
             "close" => return p.quit().await.map_err(|_| 503),
             _ => {}
         }
@@ -256,11 +291,66 @@ impl Relay {
             }))
             .await;
             let state = p.status().await.map_err(|_| 503u16)?;
-            if !cold || state != "background" || attempt == 1 {
+            if !controls || action == "start" {
+                if cold && state == "background" && attempt == 0 {
+                    continue;
+                }
                 return Ok(state);
             }
+            // A cold process may launch in the background. Asking for the
+            // launcher once before reopening also initializes its SwiftUI tree.
+            let mut current = p.control("status").await.map_err(|_| 503u16)?;
+            if cold && attempt == 0 && current == "unknown" && state == "background" {
+                continue;
+            }
+            // Retry reads only. Never double-press or auto-accept a pause.
+            for _ in 0..5 {
+                if current != "unknown" {
+                    break;
+                }
+                sleep(Duration::from_millis(420)).await;
+                current = p.control("status").await.map_err(|_| 503u16)?;
+            }
+            if cold && attempt == 0 && current == "unknown" {
+                continue;
+            }
+            if action == "start-voice" && current == "idle" {
+                return self.press("voice", ip, source, id, generation).await;
+            }
+            return Ok(current);
         }
         unreachable!()
+    }
+
+    async fn press(
+        &self,
+        cmd: &str,
+        ip: IpAddr,
+        source: &str,
+        id: &str,
+        generation: u64,
+    ) -> Result<String, u16> {
+        if !self.trusted(ip, source).await.is_some_and(|i| i.id == id)
+            || !self.allowed(id, cmd != "mute", generation)
+        {
+            return Ok("cancelled".into());
+        }
+        let p = &self.platform;
+        let result = p.control(cmd).await.map_err(|_| 503u16)?;
+        if !matches!(result.as_str(), "pressed" | "paused" | "unconfirmed") {
+            return Ok(result);
+        }
+        // A successful AXPress only acknowledges delivery. Check the actual
+        // button state, including a usage notice arriving after connection.
+        let mut state = String::from("unknown");
+        for _ in 0..5 {
+            sleep(Duration::from_millis(400)).await;
+            state = p.control("status").await.map_err(|_| 503u16)?;
+            if !matches!(state.as_str(), "unknown" | "connecting") {
+                break;
+            }
+        }
+        Ok(state)
     }
 }
 

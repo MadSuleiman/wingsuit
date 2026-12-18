@@ -20,6 +20,9 @@ const rows = new Map()
 const selected = new Set([home])
 const tasks = new Map()
 const skyResults = new Map()
+const panels = new Map()
+const enhanced = new Set()
+const watching = new Map()
 let checking = false
 const channels = document.querySelector('.channels')
 const macPanel = el('macs')
@@ -67,6 +70,7 @@ function syncSelection() {
     const live = new Set([...session.fleet.routes].filter(([, link]) => link.receiving).map(([h]) => h))
     el('caption').textContent = live.size ? 'Streaming to ' + targetLabel(live) : 'Waiting for a Mac…'
   }
+  updateHint()
   showResults()
   actions()
 }
@@ -142,6 +146,9 @@ async function initialize() {
       rows.delete(host)
       selected.delete(host)
       skyResults.delete(host)
+      enhanced.delete(host)
+      panels.delete(host)
+      watching.delete(host)
     }
     if (!selected.size) {
       if (session) stop('The selected Mac was unlinked.')
@@ -156,8 +163,13 @@ async function initialize() {
       setStatus(host, 'checking')
       try {
         const status = host === home ? result : await request(host)
+        if (status.controls) enhanced.add(host)
+        else enhanced.delete(host)
+        updateHint()
         if (!session?.fleet?.routes.has(host)) setStatus(host, status.busy ? 'busy' : 'idle')
       } catch {
+        enhanced.delete(host)
+        updateHint()
         if (!session?.fleet?.routes.has(host)) setStatus(host, 'failed', 'Check link or network')
       }
     }))
@@ -179,7 +191,51 @@ const skyStates = {
   background: 'Skydive is in the background.',
   cancelled: 'Launch interrupted. Check Skydive on the Mac.'
 }
+const voiceStates = {
+  listening: 'Skydive is listening', idle: 'Skydive mic is off',
+  connecting: 'Connecting to Voice…', permission: 'Allow Wingsuit Controls to control Skydive on this Mac.',
+  broad: 'Choose only Skydive in Wingsuit Controls permissions.',
+  unknown: 'Skydive controls unavailable. Open Skydive and check status.',
+  unverified: 'Skydive identity could not be verified.'
+}
+
+// Each confirmation belongs to a single receiver, even during parallel capture.
+function voicePanel(host, state) {
+  const pause = /^(weekly|hourly)-(100|[0-9]{1,2})$/.exec(state)
+  if (!pause && !voiceStates[state]) return
+  const card = document.createElement('section')
+  card.className = pause ? 'voicePanel paused' : 'voicePanel'
+  const title = document.createElement('strong')
+  const name = selected.size > 1 ? macName(host) + ' · ' : ''
+  title.textContent = name + (pause ? 'Paused at ' + pause[2] + '% ' + (pause[1] === 'weekly' ? 'weekly' : '5-hour') + ' usage' : voiceStates[state])
+  card.append(title)
+  const live = session?.state === 'live' && session.fleet?.routes.get(host)?.receiving
+  const buttons = document.createElement('div')
+  function button(action, label) {
+    const b = document.createElement('button')
+    b.textContent = label
+    b.dataset.action = action
+    b.disabled = !online || tasks.has(host) || (!live && action !== 'mute-voice')
+    b.onclick = () => {
+      if (selected.has(host) && online && panels.get(host) === state) skydive(host, action)
+    }
+    buttons.append(b)
+  }
+  if (pause) {
+    const detail = document.createElement('p')
+    detail.textContent = live ? 'Continuing may restart listening and use credits.' : 'Start or unmute your mic to continue.'
+    card.append(detail)
+    button('continue', 'Continue')
+    button('resume', 'Resume with mic')
+  } else if (state === 'listening') button('mute-voice', 'Mute Skydive')
+  else if (state === 'idle' && live) button('enable-voice', 'Enable Voice')
+  if (buttons.childElementCount) card.append(buttons)
+  el('voicePanels').append(card)
+}
+
 function showResults() {
+  el('voicePanels').replaceChildren()
+  for (const h of selected) if (panels.has(h)) voicePanel(h, panels.get(h))
   const notice = el('launchNotice')
   const results = [...selected].filter(h => skyResults.has(h))
   const lines = results.map(h => (selected.size > 1 ? macName(h) + ' · ' : '') + skyResults.get(h))
@@ -197,22 +253,38 @@ function actions() {
   el('fly').hidden = !online || !!session
 }
 
-async function skydive(host, action) {
+async function skydive(host, action, quiet = false) {
   if (tasks.has(host)) return
   const release = Date.now() + (action === 'open' ? 2100 : 700)
   tasks.set(host, action)
-  skyResults.set(host, action === 'start' ? 'Starting Skydive…' : 'Contacting Mac…')
+  if (!quiet) {
+    panels.delete(host)
+    skyResults.set(host, action.startsWith('start') ? 'Starting Skydive…' : 'Contacting Mac…')
+  }
   actions()
   showResults()
   try {
     const result = await request(host, action)
-    skyResults.set(host, skyStates[result.state] || 'Check Skydive on the Mac.')
+    const state = result.state
+    if (Object.hasOwn(voiceStates, state) || /^(weekly|hourly)-(100|[0-9]{1,2})$/.test(state)) {
+      panels.set(host, state)
+      skyResults.delete(host)
+    } else {
+      panels.delete(host)
+      skyResults.set(host, skyStates[state] || 'Check Skydive on the Mac.')
+    }
+    if (enhanced.has(host) && ['unknown','idle','connecting','listening'].includes(state)) {
+      watching.set(host, Date.now() + (quiet && ['listening','idle'].includes(state) ? 15000 : 4000))
+    } else watching.delete(host)
   } catch (error) {
+    panels.delete(host)
+    watching.delete(host)
     skyResults.set(host, error instanceof TypeError ? 'Unavailable. Check the dashboard link and sender approval.' : error.message)
   } finally {
     showResults()
     setTimeout(() => {
       tasks.delete(host)
+      showResults()
       actions()
     }, Math.max(0, release - Date.now()))
   }
@@ -401,7 +473,9 @@ el('defaults').onclick = () => {
 
 function updateHint() {
   const next = prefs.startMuted ? 'Mic only · muted' : 'Mic only'
-  el('fly').querySelector('span').textContent = prefs.startMuted ? 'Open Skydive + muted mic' : 'Start mic + open Skydive'
+  const voice = [...selected].some(h => enhanced.has(h))
+  el('fly').querySelector('span').textContent = prefs.startMuted ? 'Open Skydive + muted mic' :
+    voice ? 'Start mic + Skydive Voice' : 'Start mic + open Skydive'
   el('start').querySelector('span').textContent = next
   const note = session?.wakeFailed ? 'Screen wake lock unavailable. Keep your screen on.' :
     ios ? 'Keep Wingsuit open and the screen on while using your mic.' : ''
@@ -485,6 +559,11 @@ function monitor(s) {
   if (s.state === 'live' && now - s.lastAudio > 4000) {
     return stop('Microphone interrupted. Return to this page and start again.')
   }
+  if (!document.hidden && s.state === 'live') {
+    for (const [host, due] of watching) {
+      if (now >= due && s.fleet.routes.get(host)?.receiving && !tasks.has(host)) skydive(host, 'status', true)
+    }
+  }
   if (now - s.lastPing >= 2000) {
     s.fleet.ping(now)
     s.lastPing = now
@@ -525,8 +604,9 @@ async function start(withSkydive) {
   if (session || !online) return
   message()
   skyResults.clear()
+  if (withSkydive) { panels.clear(); watching.clear() }
   const s = session = { startMuted: prefs.startMuted, limit: prefs.limit,
-    pendingStart: new Set(withSkydive ? selected : []) }
+    pendingStart: new Set(withSkydive ? selected : []), voiceTargets: new Set(enhanced) }
   display('starting')
   s.startup = setTimeout(() => { if (s === session) stop('Connection timed out. Try starting again.') }, 30000)
   try {
@@ -576,7 +656,8 @@ async function start(withSkydive) {
         if (s.startMuted && s.pendingStart.delete(host)) skydive(host, 'open')
       },
       onAudio(host) {
-        if (s === session && s.pendingStart.delete(host)) skydive(host, 'start')
+        if (s === session) showResults()
+        if (s === session && s.pendingStart.delete(host)) skydive(host, s.voiceTargets.has(host) ? 'start-voice' : 'start')
       }
     })
     s.fleet.route(selected, s.startMuted)

@@ -4,7 +4,7 @@ Start with the [design notes](docs/design.md). Keep the receiver independent of 
 
 ## Local development
 
-On macOS, install Apple’s command line tools and current stable Rust with Cargo. Run the following from the checkout.
+On macOS, install Apple’s command line tools and current stable Rust with Cargo. The optional Skydive helper builds when the SDK is 27.3 or newer. Run the following from the checkout.
 
 ```sh
 cargo fmt --check

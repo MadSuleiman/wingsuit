@@ -1,3 +1,4 @@
+mod controls;
 mod manage;
 mod native;
 mod service;
@@ -28,6 +29,7 @@ const HELP: &str = "Wingsuit · one microphone for your Macs
   wingsuit start             Start the receiver
   wingsuit status            Show the private URL and receiver state
   wingsuit stop              Stop the receiver and its Serve session
+  wingsuit controls install|status|remove  Optional Skydive-only controls (macOS 27.3+)
   wingsuit login on|off      Set startup at login
   wingsuit run               Run interactively until Ctrl+C
   wingsuit uninstall         Remove this installation and its approvals
@@ -183,6 +185,17 @@ async fn run(args: &[String]) -> Result<()> {
         ("install", None, _) => {
             app.install()?;
             println!("Run ~/.local/bin/wingsuit setup to configure this Mac.");
+        }
+        ("controls", Some(action @ ("install" | "remove" | "status")), 2) => {
+            app.require()?;
+            match action {
+                "install" => controls::install(store)?,
+                "remove" => controls::remove(store)?,
+                _ => println!(
+                    "Skydive controls · {}",
+                    controls::invoke(store, "access").await?
+                ),
+            }
         }
         ("uninstall", None, _) => app.uninstall()?,
         ("run", None, _) => service::run(store).await?,

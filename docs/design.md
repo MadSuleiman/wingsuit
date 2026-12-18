@@ -35,11 +35,13 @@ The Rust server starts a child instance of the same executable in audio mode and
 
 ## Skydive
 
-The receiver accepts only open, open with an active microphone, status, and quit. Each action requires an empty POST to a fixed route, an exact trusted origin, and an explicit action header. The receiver serializes requests and enforces a cooldown. During a stream, only the current sender device can use the controls. The combined action checks that audio has arrived and is still unmuted before requesting launch.
+The standard receiver supports open, open with an active microphone, status and quit. Each action requires an empty POST to a fixed route, an exact trusted origin, and an explicit action header. The receiver serializes requests and enforces a cooldown. During a stream, only the current sender device can use the controls. The combined action checks that audio has arrived and is still unmuted before requesting launch.
 
 Wingsuit asks Launch Services for the registered Skydive bundle. If a cold launch starts a background process it can request a second open. A mic stop or mute cancels any pending launch retry. The native command accepts only status and normal application termination for Skydive. ChatGPT may restore an idle companion process after a quit.
 
-On supported versions of macOS, the status command queries Core Audio for the Skydive process ID and checks its input device metadata for the BlackHole 2ch UID. It reads no audio samples, screen pixels, or UI elements. If input metadata is unavailable, it reports only whether the process is running. An active device cannot establish whether Skydive is muted or transcribing speech. All Voice mode changes happen in Skydive.
+On supported versions of macOS, the status command queries Core Audio for the Skydive process ID and checks its input device metadata for the BlackHole 2ch UID. It reads no audio samples, screen pixels, or UI elements. If input metadata is unavailable, it reports only whether the process is running. An active device cannot establish whether Skydive is muted or transcribing speech. With the optional helper installed, status instead reads the launcher controls. A matching helper adds start-voice, enable-voice, mute-voice, continue and resume actions. Voice activation and continuation require the active, unmuted sender. A normal launch never dismisses a usage pause automatically.
+
+Launch Services starts the helper with a fixed argument and a private temporary output file. It checks the target-specific macOS grant, refuses an all-app grant, verifies Skydive’s bundle and signing team, and inspects only the launcher. It matches a Continue button alongside a usage notice. Resume presses the mic button at that notice. The helper accepts no arbitrary keys, UI selectors or scripts. The browser refreshes active Skydive status during live sessions. Changed or translated UI may need manual interaction.
 
 ## Installed files
 

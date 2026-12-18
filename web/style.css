@@ -275,3 +275,17 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
   .actions button { padding-inline: 8px }
   #choose { font-size: 14px }
 }
+
+.voicePanel {
+  margin-top: 10px; padding: 12px; border-radius: 14px;
+  color: var(--primary); background: var(--soft); font-size: 15px;
+}
+.voicePanel.paused { color: var(--warning); background: var(--warn-bg) }
+.voicePanel strong { display: block; white-space: normal; overflow-wrap: anywhere }
+.voicePanel p { font-size: 14px; margin-top: 3px }
+.voicePanel div { display: flex; gap: 7px; margin-top: 10px; flex-wrap: wrap }
+.voicePanel button {
+  min-height: 44px; font-size: 15px; padding: 0 10px; border-radius: 11px;
+  flex: 1 0 auto; color: var(--ink); background: var(--paper);
+}
+.voicePanel.paused button:last-child { background: var(--primary); color: var(--contrast) }
