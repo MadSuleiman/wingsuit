@@ -42,7 +42,7 @@ pub trait Audio: Send {
 #[async_trait]
 pub trait Platform: Send + Sync {
     async fn identify(&self, ip: IpAddr) -> Option<Identity>;
-    async fn audio(&self) -> Result<Box<dyn Audio>>;
+    async fn audio(&self, frame_ms: usize) -> Result<Box<dyn Audio>>;
     async fn status(&self) -> Result<String>;
     fn controls(&self) -> bool;
     async fn control(&self, command: &str) -> Result<String>;
@@ -187,7 +187,7 @@ impl Relay {
             return deny();
         }
         if path == "/session" {
-            let mut state = json!({"busy":self.busy(),"frameMs":10});
+            let mut state = json!({"busy":self.busy(),"frameMs":10,"frameSizes":[5,10,20]});
             if self.platform.controls() {
                 state["controls"] = json!(true);
             }
@@ -487,11 +487,18 @@ impl Relay {
         let start = timeout(Duration::from_secs(4), ws.recv())
             .await
             .map_err(|_| LOST)?;
-        let (mut muted, fast) = match start {
-            Some(Ok(Message::Text(t))) if t == "start" => (false, false),
-            Some(Ok(Message::Text(t))) if t == "start-muted" => (true, false),
-            Some(Ok(Message::Text(t))) if t == "start-10" => (false, true),
-            Some(Ok(Message::Text(t))) if t == "muted-10" => (true, true),
+        let Some(Ok(Message::Text(start))) = start else {
+            return Err((4000, "Reload Wingsuit to update"));
+        };
+        let (mut muted, frame_ms, diagnostics) = match start.as_str() {
+            "start" => (false, 20, false),
+            "start-muted" => (true, 20, false),
+            "start-5" => (false, 5, true),
+            "muted-5" => (true, 5, true),
+            "start-10" => (false, 10, true),
+            "muted-10" => (true, 10, true),
+            "start-20" => (false, 20, true),
+            "muted-20" => (true, 20, true),
             _ => return Err((4000, "Reload Wingsuit to update")),
         };
         if !self.trusted(ip, source).await.is_some_and(|i| i.id == id) {
@@ -508,7 +515,7 @@ impl Relay {
             });
         }
         let _lease = Lease(self);
-        let mut sink = self.platform.audio().await.map_err(|_| DRIVER)?;
+        let mut sink = self.platform.audio(frame_ms).await.map_err(|_| DRIVER)?;
         send(ws, "ready").await?;
         // Keep processing audio while a snapshot refresh is in flight.
         let monitor = async {
@@ -526,8 +533,12 @@ impl Relay {
         let mut last_audio: Option<Instant> = None;
         let mut last_probe: Option<Instant> = None;
         let mut jitter = 0.0_f64;
-        let frame_bytes = if fast { FRAME / 2 } else { FRAME };
-        let quota = if fast { 120.0 } else { 65.0 };
+        let frame_bytes = frame_ms * 96;
+        let quota = match frame_ms {
+            5 => 230.0,
+            10 => 120.0,
+            _ => 65.0,
+        };
         let mut receiving = false;
         loop {
             let message = tokio::select! {
@@ -555,7 +566,7 @@ impl Relay {
                     }
                     if let Some(prev) = last_audio.replace(last) {
                         let gap = last.duration_since(prev).as_secs_f64() * 1000.0;
-                        let delta = (gap - frame_bytes as f64 / 96.0).abs();
+                        let delta = (gap - frame_ms as f64).abs();
                         jitter += (delta - jitter) / 16.0;
                     }
                     sink.write(Some(&b)).await.map_err(|_| DRIVER)?;
@@ -577,7 +588,7 @@ impl Relay {
                         sink.write(None).await.map_err(|_| DRIVER)?;
                     }
                     "unmute" => muted = false,
-                    "probe" if fast => {
+                    "probe" if diagnostics => {
                         if last_probe
                             .is_some_and(|t: Instant| t.elapsed() < Duration::from_millis(300))
                         {

@@ -1,5 +1,5 @@
 import { Fleet, request } from './fleet.js'
-import { defaults, filters, loadPrefs, savePrefs, gainFactor, autoStopAt, elapsed } from './preferences.js'
+import { profiles, defaults, filters, loadPrefs, savePrefs, gainFactor, autoStopAt, elapsed } from './preferences.js'
 
 const el = id => document.getElementById(id)
 const device = location.hostname === '127.0.0.1' ? 'Local Mac' : location.hostname.split('.')[0]
@@ -22,7 +22,7 @@ const tasks = new Map()
 const skyResults = new Map()
 const panels = new Map()
 const enhanced = new Set()
-const fastReceivers = new Set()
+const receivers = new Map()
 const watching = new Map()
 let checking = false
 const channels = document.querySelector('.channels')
@@ -64,18 +64,18 @@ function diagnostics() {
   const rtts = links.filter(l => l.report).map(l => l.report.rtt)
   el('latency').textContent = rtts.length ? Math.max(...rtts) + ' ms ' +
     (links.length > 1 ? 'max RTT' : 'RTT') : 'Measuring…'
-  for (const {host,report,fast} of links) {
+  for (const {host,report,diagnostic,ms} of links) {
     const row = document.createElement('section')
     const name = document.createElement('strong')
-    name.textContent = macName(host) + ' · ' + (fast ? '10 ms' : '20 ms') + ' frames'
+    name.textContent = macName(host) + ' · ' + session.profile.name + ' · ' + ms + ' ms' + (ms !== session.profile.ms ? ' fallback' : ' frames')
     row.append(name)
     if (report) {
       const dl = document.createElement('dl')
       const fields = [['Round trip', report.rtt + ' ms']]
-      if (fast) fields.push(['Jitter', report.jitter + ' ms'],
+      if (diagnostic) fields.push(['Jitter', report.jitter + ' ms'],
         ['Buffer', report.queued + ' / ' + report.target + ' ms'],
         ['Gaps', report.underruns])
-      fields.push([fast ? 'Skipped' : 'Sender skipped', (report.senderSkipped + (report.skipped || 0)) + ' ms'])
+      fields.push([diagnostic ? 'Skipped' : 'Sender skipped', (report.senderSkipped + (report.skipped || 0)) + ' ms'])
       for (const [label,value] of fields) {
         const dt = document.createElement('dt'), dd = document.createElement('dd')
         dt.textContent = label
@@ -180,6 +180,7 @@ async function initialize() {
       selected.delete(host)
       skyResults.delete(host)
       enhanced.delete(host)
+      receivers.delete(host)
       panels.delete(host)
       watching.delete(host)
     }
@@ -196,8 +197,7 @@ async function initialize() {
       setStatus(host, 'checking')
       try {
         const status = host === home ? result : await request(host)
-        if (status.frameMs === 10) fastReceivers.add(host)
-        else fastReceivers.delete(host)
+        receivers.set(host, status)
         if (status.controls) enhanced.add(host)
         else enhanced.delete(host)
         updateHint()
@@ -475,6 +475,9 @@ el('gain').oninput = () => {
 }
 
 function applySettings() {
+  for (const radio of document.querySelectorAll('[name=profile]')) radio.checked = radio.value === prefs.profile
+  el('profileNote').textContent = profiles[prefs.profile].note +
+    (session && session.profile !== profiles[prefs.profile] ? ' Applies on next start.' : '')
   for (const radio of document.querySelectorAll('[name=theme]')) radio.checked = radio.value === prefs.theme
   for (const id of [...filters, 'startMuted', 'wake']) el(id).checked = !el(id).disabled && prefs[id]
   el('limit').value = String(prefs.limit)
@@ -489,11 +492,12 @@ if (filters.some(name => el(name).disabled)) {
   el('processingNote').textContent = 'Unavailable controls are dimmed. Changes apply on the next start.'
 }
 el('wake').disabled = !navigator.wakeLock
-el('settings').onclick = () => el('prefs').showModal()
+el('settings').onclick = () => { applySettings(); el('prefs').showModal() }
 el('done').onclick = el('dismiss').onclick = () => el('prefs').close()
 el('prefs').onchange = event => {
   const target = event.target
   if (target.name === 'theme') prefs.theme = target.value
+  else if (target.name === 'profile') prefs.profile = target.value
   else if (target.id === 'limit') prefs.limit = Number(target.value)
   else prefs[target.id] = target.checked
   savePrefs(prefs)
@@ -623,7 +627,7 @@ function begin(s) {
     const clip = el('clip')
     const isClipping = now < s.clipUntil
     if (clip.hidden === isClipping) clip.hidden = !isClipping
-    if (now - (s.lastPaint || 0) >= (reduceMotion.matches ? 200 : 20)) {
+    if (now - (s.lastPaint || 0) >= (reduceMotion.matches ? 200 : s.profile.ms === 20 ? 60 : 20)) {
       meter(data.peak)
       s.lastPaint = now
     }
@@ -640,7 +644,7 @@ async function start(withSkydive) {
   message()
   skyResults.clear()
   if (withSkydive) { panels.clear(); watching.clear() }
-  const s = session = { startMuted: prefs.startMuted, limit: prefs.limit,
+  const s = session = { profile: profiles[prefs.profile], startMuted: prefs.startMuted, limit: prefs.limit,
     pendingStart: new Set(withSkydive ? selected : []), voiceTargets: new Set(enhanced) }
   display('starting')
   s.startup = setTimeout(() => { if (s === session) stop('Connection timed out. Try starting again.') }, 30000)
@@ -663,10 +667,10 @@ async function start(withSkydive) {
     s.source = s.ctx.createMediaStreamSource(stream)
     s.gain = s.ctx.createGain()
     s.gain.gain.value = gainFactor(prefs.gain)
-    s.node = new AudioWorkletNode(s.ctx, 'capture', { channelCount: 1, channelCountMode: 'explicit' })
+    s.node = new AudioWorkletNode(s.ctx, 'capture', { channelCount: 1, channelCountMode: 'explicit', processorOptions: { frameMs: s.profile.ms } })
     s.node.onprocessorerror = () => { if (s === session) stop('Audio processing stopped. Try starting again.') }
     s.fleet = new Fleet({
-      fast: host => fastReceivers.has(host),
+      frameMs: s.profile.ms, capabilities: host => receivers.get(host),
       onStats(host, report) {
         const link = s.fleet.routes.get(host)
         if (s !== session || !link) return

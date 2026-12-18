@@ -6,7 +6,7 @@
 static int delays[COUNT];
 static int cmp(const void *a,const void *b) { return *(const int *)a-*(const int *)b; }
 int main(int argc,char **argv) {
-    if (argc != 3) return 2;
+    if (argc != 4 || !configure(atoi(argv[3]))) return 2;
     int profile=atoi(argv[1]), tick=atoi(argv[2]), last=0, missing=0, gaps=0, count=0;
     int16_t in[packet];
     float out[1024];

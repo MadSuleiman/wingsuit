@@ -19,7 +19,7 @@ function header(ip) {
 
 // TLS stands in for Tailscale Serve. HTTP and WebSocket requests go through
 // the Rust receiver. Only the network map and native outputs are simulated.
-export async function harness(name = '127.0.0.1') {
+export async function harness(name = '127.0.0.1', benchmark = false) {
   const dir = mkdtempSync(join(tmpdir(), 'wingsuit-test-'))
   const save = (file, data) => {
     writeFileSync(join(dir, 'tmp'), JSON.stringify(data), { mode: 0o600 })
@@ -56,8 +56,8 @@ export async function harness(name = '127.0.0.1') {
   tls.listen(0, '127.0.0.1')
   await once(tls, 'listening')
   const host = name + ':' + tls.address().port
-  const child = spawn(join(process.env.CARGO_TARGET_DIR || 'target','debug/examples/fixture'), [dir,host],
-    { stdio: ['ignore','pipe','inherit'] })
+  const child = spawn(join(process.env.CARGO_TARGET_DIR || 'target',benchmark ? 'release/examples/fixture' : 'debug/examples/fixture'), [dir,host],
+    { env: { ...process.env, WINGSUIT_TEST_SILENCE: benchmark ? '1' : undefined }, stdio: ['ignore','pipe','inherit'] })
   function close() {
     for (const socket of sockets) socket.destroy()
     tls.close()
@@ -75,5 +75,6 @@ export async function harness(name = '127.0.0.1') {
     server: { address: () => ({port}) },
     get active() { const s=read(); return s.opened > s.closed }
   }
-  return { access, dir, options, server, stats, host, origin: 'https://' + host, close }
+  const traffic = () => [...sockets].filter(s => s.encrypted).reduce((total,s) => total + s.bytesRead + s.bytesWritten, 0)
+  return { pid: child.pid, traffic, access, dir, options, server, stats, host, origin: 'https://' + host, close }
 }

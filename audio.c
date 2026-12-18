@@ -10,14 +10,24 @@
 #include <string.h>
 #include <unistd.h>
 
-enum { packet = 480, preroll = 3 * packet, capacity = 16 * packet };
+enum { tick = 480, capacity = 16 * tick, max_packet = 2 * tick };
+// Configured once by the worker before Core Audio starts. Every frame size
+// divides the ring evenly. Adaptation uses time, independent of frame size.
+static unsigned packet = tick, preroll = 3 * tick;
 _Static_assert(ATOMIC_LLONG_LOCK_FREE == 2, "Lock-free audio counters required");
 static _Atomic unsigned long long written, played, discard;
 static int16_t samples[capacity];
 // The callback owns the playout policy. Only snapshots cross threads.
 static int buffering = 1;
-static unsigned goal = preroll, stable, starving;
+static unsigned goal = 3 * tick, stable, starving;
 static _Atomic unsigned queued, target_ms = 30, underruns, skipped;
+static int configure(unsigned ms) {
+    if (ms != 5 && ms != 10 && ms != 20) return 0;
+    packet = ms * 48;
+    preroll = goal = (ms == 5 ? 2 : ms == 10 ? 3 : 6) * tick;
+    atomic_store(&target_ms, goal / 48);
+    return 1;
+}
 static void snapshot(void) {
     const uint32_t stats[] = {atomic_load(&queued), atomic_load(&target_ms),
         atomic_load(&underruns), atomic_load(&skipped)};
@@ -44,7 +54,7 @@ static void fill(float *stereo, unsigned frames) {
     uint64_t end = atomic_load(&written);
     if (start < floor) { start = floor; buffering = 1; phase = stable = starving = 0; }
     // Limit accumulated delay after a TCP backlog. Skip only whole packets.
-    if (end - start > 13 * packet) {
+    if (end - start > 13 * tick) {
         unsigned trim = (unsigned)((end - start - goal) / packet) * packet;
         atomic_fetch_add(&skipped, trim);
         start += trim;
@@ -52,7 +62,8 @@ static void fill(float *stereo, unsigned frames) {
     }
     // Start playing again once the burst arrives. Build the rest of a
     // large safety margin gradually instead of padding the gap with silence.
-    unsigned refill = goal > 5 * packet ? 5 * packet : goal;
+    unsigned ceiling = preroll > 5 * tick ? preroll : 5 * tick;
+    unsigned refill = goal > ceiling ? ceiling : goal;
     if (end - start >= refill) {
         buffering = 0;
         starving = 0;
@@ -60,12 +71,12 @@ static void fill(float *stereo, unsigned frames) {
     // Give a recovered path 10 seconds before lowering the refill target.
     // Drain excess gradually using the resampler, without chopping words.
     if (!buffering && goal > preroll && (stable += frames) >= 10 * rate) {
-        goal -= packet;
+        goal = goal > preroll + tick ? goal - tick : preroll;
         stable = 0;
     }
     unsigned step = 48000;
-    if (end - start > goal + 2 * packet) step += 240;
-    if (goal > preroll && end - start + packet < goal) step -= 480;
+    if (end - start > goal + 2 * tick) step += 240;
+    if (goal > preroll && end - start + tick < goal) step -= 480;
     unsigned i = 0;
     while (!buffering && i < frames && start < end) {
         // Match the existing device clock without changing global settings.
@@ -84,13 +95,13 @@ static void fill(float *stereo, unsigned frames) {
     if (i < frames) {
         if (!buffering) {
             atomic_fetch_add(&underruns, 1);
-            if (goal < 8 * packet) goal += (goal < 7 * packet ? 2 : 1) * packet;
+            if (goal < 8 * tick) goal += (goal < 7 * tick ? 2 : 1) * tick;
             stable = 0;
         }
         // Long gaps need more protection than a single late callback.
         if (starving || !buffering) {
             starving += frames - i;
-            if (starving >= rate / 40) { goal = 9 * packet; starving = 0; }
+            if (starving >= rate / 40) { goal = 9 * tick; starving = 0; }
         }
         memset(stereo + 2 * i, 0, (frames - i) * 2 * sizeof(float));
         buffering = 1;
@@ -197,22 +208,22 @@ static int receive(void *dst, size_t length) {
 }
 
 static int selftest(void) {
-    int16_t input[packet];
-    float output[packet * 2];
-    for (int i = 0; i < packet; ++i) input[i] = i % 2 ? 16384 : -32768;
+    int16_t input[max_packet];
+    float output[max_packet * 2];
+    for (unsigned i = 0; i < packet; ++i) input[i] = i % 2 ? 16384 : -32768;
     push(input);
     fill(output, packet);
     if (output[1] != 0 || atomic_load(&played) != 0) return 1;
     push(input); push(input);
     for (int j = 0; j < 30; ++j) {
         fill(output, packet);
-        for (int i = 0; i < packet; ++i)
+        for (unsigned i = 0; i < packet; ++i)
             if (output[2*i] != input[i] / 32768.0f || output[2*i+1] != output[2*i]) return 1;
         push(input);
     }
     atomic_store(&discard, atomic_load(&written));
     fill(output, packet);
-    for (int i = 0; i < packet * 2; ++i) if (output[i] != 0) return 1;
+    for (unsigned i = 0; i < packet * 2; ++i) if (output[i] != 0) return 1;
     rate = 44100;
     push(input); push(input); push(input);
     uint64_t before = atomic_load(&played);
@@ -247,6 +258,8 @@ static int selftest(void) {
 
 int wingsuit_audio(int argc, const char *argv[]) {
     if (argc == 2 && strcmp(argv[1], "--self-test") == 0) return selftest();
+    if (argc == 2 && !strcmp(argv[1],"--eco")) configure(20);
+    if (argc == 2 && !strcmp(argv[1],"--low")) configure(5);
     if (setup()) return 1;
     if (argc == 2 && strcmp(argv[1], "--check") == 0) {
         AudioObjectPropertyAddress key = { kAudioHardwarePropertyDefaultInputDevice,
@@ -261,14 +274,14 @@ int wingsuit_audio(int argc, const char *argv[]) {
     CHECK(AudioOutputUnitStart(unit));
     puts("READY");
     fflush(stdout);
-    int16_t mono[packet];
+    int16_t mono[max_packet];
     unsigned char type;
     unsigned messages = 0;
     while (receive(&type, 1)) {
-        if (++messages % 100 == 0 && !routed()) break;
+        if (++messages % (48000 / packet) == 0 && !routed()) break;
         if (type == 2) snapshot();
         else if (type == 0) atomic_store(&discard, atomic_load(&written));
-        else if (type == 1 && receive(mono, sizeof(mono))) push(mono);
+        else if (type == 1 && receive(mono, packet * sizeof(*mono))) push(mono);
         else break;
     }
     AudioOutputUnitStop(unit);

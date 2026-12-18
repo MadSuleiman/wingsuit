@@ -299,3 +299,9 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--soft); p
 #metrics dt, #performance p { color: var(--sub) }
 #metrics dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums }
 #performance p { font-size: 13px; margin: 9px 0 }
+
+
+#profiles label { min-width: 0; flex-direction: column; text-align: center; gap: 2px; padding: 7px 2px; line-height: 1.16; font-size: 14px; min-height: 50px }
+#profiles small { font-size: 12px; font-weight: 480; font-variant-numeric: tabular-nums }
+#profiles label:has(:checked) { color: var(--contrast); background: var(--primary) }
+#profiles p { margin-top: 8px; min-height: 2.8em }

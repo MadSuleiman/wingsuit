@@ -1,4 +1,23 @@
-// Test executable only. Real HTTP/WS stack, disposable network map, no audio or app control.
+// Disposable network map. Native output is opt-in for the silence benchmark.
+#[path = "../src/sink.rs"]
+mod sink;
+struct Silent(Box<dyn Audio>);
+#[async_trait]
+impl Audio for Silent {
+    fn alive(&mut self) -> bool {
+        self.0.alive()
+    }
+    async fn stats(&mut self) -> Result<[u32; 4]> {
+        self.0.stats().await
+    }
+    async fn write(&mut self, pcm: Option<&[u8]>) -> Result<()> {
+        ensure!(
+            pcm.is_none_or(|b| b.iter().all(|&x| x == 0)),
+            "Benchmark accepts silence only"
+        );
+        self.0.write(pcm).await
+    }
+}
 use anyhow::{Result, ensure};
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -92,15 +111,28 @@ impl Platform for Fake {
             links: serde_json::from_value(opts["linked"].clone()).ok()?,
         })
     }
-    async fn audio(&self) -> Result<Box<dyn Audio>> {
+    async fn audio(&self, frame_ms: usize) -> Result<Box<dyn Audio>> {
+        if std::env::var_os("WINGSUIT_TEST_SILENCE").is_some() {
+            let bin = std::env::current_exe()?
+                .parent()
+                .unwrap()
+                .parent()
+                .unwrap()
+                .join("wingsuit");
+            let mut cmd = tokio::process::Command::new(bin);
+            cmd.arg("__audio").kill_on_drop(true);
+            return Ok(Box::new(Silent(sink::start(cmd, frame_ms).await?)));
+        }
         if let Some(path) = std::env::var_os("WINGSUIT_TEST_RENDERER") {
             let log = fs::File::create(self.0.0.join("rendered"))?;
             let child = std::process::Command::new(path)
+                .arg(frame_ms.to_string())
                 .stdin(std::process::Stdio::piped())
                 .stdout(log)
                 .spawn()?;
             return Ok(Box::new(Renderer(child)));
         }
+        self.record(|s| s["frameMs"] = json!(frame_ms));
         let sink = Discard(self.clone());
         self.record(|s| inc(s, "opened"));
         ensure!(self.options()["fail"] != true, "Simulated driver failure");

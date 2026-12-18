@@ -2,6 +2,7 @@ mod controls;
 mod manage;
 mod native;
 mod service;
+mod sink;
 
 use anyhow::{Context, Result, bail, ensure};
 use manage::Install;

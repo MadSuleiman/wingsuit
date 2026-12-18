@@ -29,7 +29,35 @@ For microphone pass-through, tap **Mic only**, allow browser microphone access, 
 
 To speak to Skydive, choose **Start mic + open Skydive**. If it opens in typing mode, click its microphone icon or press **⌘D** while Skydive is active on the Mac. You can do this through your remote desktop. The standard installation works without app control permission. The optional helper needs permission for Skydive alone.
 
-**Upgrading from an earlier release?** Stop streaming and run `./wingsuit install` from the new download on each Mac. Your approvals, linked Macs and startup setting carry over. Reload the dashboard or reopen the Home Screen app to use 10 ms frames with updated receivers.
+**Upgrading from an earlier release?** Stop streaming and run `./wingsuit install` from the new download on each Mac. Your approvals, linked Macs and startup setting carry over. Reload the dashboard or reopen the Home Screen app to load the updated controls.
+
+## Performance profiles
+
+Choose **Settings → Performance** on the device sending the microphone. Wingsuit remembers the choice in that browser for this dashboard. Changes take effect the next time you start the mic, including when you start it with Skydive.
+
+| Profile | Frame | Initial buffer | When to use it |
+| --- | ---: | ---: | --- |
+| Eco | 20 ms | 60 ms | Longer sessions where reducing CPU matters more than delay |
+| **Balanced (default)** | **10 ms** | **30 ms** | Dictation and everyday Skydive sessions |
+| Low latency | 5 ms | 20 ms | Fast responses on a stable connection |
+
+All three use the same audio quality and send 768 kbit/s of raw audio per Mac. Eco sends fewer messages and redraws the meter less often. If you hear gaps in Low latency, try Balanced. **Stream diagnostics** shows the actual frame size for each Mac, including any fallback for an older receiver.
+
+### Profile benchmarks
+
+Compared with Balanced, **Eco used 47% less sender CPU** and added 31 ms of delay in the Wi-Fi simulation. **Low latency saved 11 ms** and used 15% more sender CPU. All three profiles used less than 1.2% of one CPU core on the receiving Mac at the median.
+
+| Profile | Browser CPU | Mac receiver CPU | Simulated Wi-Fi delay |
+| --- | ---: | ---: | ---: |
+| Eco | 7.32% | 0.50% | 92.3 ms |
+| **Balanced** | **13.91%** | **0.99%** | **61.0 ms** |
+| Low latency | 16.03% | 1.12% | 50.3 ms |
+
+CPU figures are medians of three runs, expressed as a percentage of one core. Chrome sent synthetic silence to one BlackHole receiver on the same M4 Mac mini. Actual iPhone battery use and Windows CPU use remain unmeasured.
+
+Delay is the average of two timed trial medians from synthetic input to scheduled playback through the Rust receiver. These tests simulated Wi-Fi over a local connection and excluded physical microphone capture and the receiving app. With repeated 70 ms stalls, Eco had two short gaps totaling 21 ms per run. Balanced and Low latency each had one longer gap lasting 38–49 ms.
+
+[Full results, memory, bandwidth and reproduction steps](docs/profiles.md) · [Raw CPU and memory samples](docs/profile-resources.jsonl) · [Raw timing results](docs/profile-timing.jsonl)
 
 ## Stream diagnostics
 
@@ -43,13 +71,13 @@ Start the mic and expand **Stream diagnostics** under the Skydive controls. Read
 - **Gaps** counts how often the Mac ran out of audio during playback.
 - **Skipped** totals the milliseconds of audio Wingsuit discarded to keep a backlog from delaying your voice.
 
-If speech cuts out, watch **Gaps** and **Skipped** while you speak. If only one Mac’s counters climb, check its connection first. Counters reset when you reconnect. Older receivers show only round trip and audio skipped by the sender.
+If speech cuts out, watch **Gaps** and **Skipped** while you speak. If only one Mac’s counters climb, check its connection first. Counters reset when you reconnect. Connections using the legacy 20 ms protocol show only round trip and audio skipped by the sender.
 
 <br clear="right">
 
-## Latency before and after
+## Previous latency improvements in 1.2.0
 
-Wingsuit 1.2.0 sends **10 ms frames** and starts playback with **30 ms buffered**. Version 1.1.0 used 20 ms frames and a fixed 60 ms starting buffer. Each Mac can now raise its target to 90 ms after interruptions and lower it again as delivery stabilizes.
+Balanced keeps the **10 ms frames** and **30 ms initial buffer** introduced in Wingsuit 1.2.0. Version 1.1.0 used 20 ms frames and a fixed 60 ms starting buffer. Each Mac can now raise its target to 90 ms after interruptions and lower it again as delivery stabilizes.
 
 | Test profile | 1.1.0 median | 1.2.0 median | Reduction |
 | --- | ---: | ---: | ---: |
@@ -112,7 +140,7 @@ Reload the dashboard. On a phone tap **Change** to see your Macs. Every receiver
 <p align="center">
   <img src="docs/ready.png" alt="iPhone dashboard in light mode" width="30%">
   <img src="docs/live.png" alt="Live microphone in dark mode" width="30%">
-  <img src="docs/settings.png" alt="Audio processing and session controls" width="30%">
+  <img src="docs/settings.png" alt="Performance profiles, audio processing and session controls" width="30%">
 </p>
 
 ## Limits and privacy

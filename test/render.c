@@ -6,7 +6,8 @@ static double now_ms(void) {
     clock_gettime(CLOCK_REALTIME, &t);
     return (double)t.tv_sec * 1000 + t.tv_nsec / 1e6;
 }
-int main(void) {
+int main(int argc,char **argv) {
+    if (argc != 2 || !configure(atoi(argv[1]))) return 2;
     int16_t pcm[packet];
     float block[1024];
     double next = now_ms();

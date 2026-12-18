@@ -155,6 +155,15 @@
           <label><input type="radio" name="theme" value="dark">Dark</label>
         </div>
       </fieldset>
+      <fieldset class="theme" id="profiles" aria-describedby="profileNote">
+        <legend>Performance</legend>
+        <div>
+          <label><input type="radio" name="profile" value="eco">Eco<small>20 ms</small></label>
+          <label><input type="radio" name="profile" value="balanced" checked>Balanced<small>10 ms</small></label>
+          <label><input type="radio" name="profile" value="low">Low latency<small>5 ms</small></label>
+        </div>
+        <p id="profileNote" aria-live="polite"></p>
+      </fieldset>
       <fieldset>
         <legend>Audio processing</legend>
         <label>Noise suppression<input type="checkbox" role="switch" id="noiseSuppression"></label>

@@ -15,12 +15,14 @@ execFileSync('clang', ['-O2', 'test/render.c', '-framework', 'AudioToolbox', '-f
   '-framework', 'CoreFoundation', '-o', process.env.WINGSUIT_TEST_RENDERER])
 const worklet = readFileSync('web/worklet.js', 'utf8')
 const duration = 10000
+const frameMs = Number(process.argv[3] || 10)
+if (![5,10,20].includes(frameMs)) throw Error('Frame size must be 5, 10 or 20 ms')
 async function trial(profile) {
   const h = await harness()
   h.access.allow(peer)
   let ready, failed, capture, samples = 0, last = 0, packets = 0
   const connected = new Promise(resolve => { ready = resolve })
-  const fleet = new Fleet({ socket: url => new WebSocket(url, {origin: h.origin, rejectUnauthorized:false}),
+  const fleet = new Fleet({ frameMs, socket: url => new WebSocket(url, {origin: h.origin, rejectUnauthorized:false}),
     onChange() {}, onReady:ready, onAudio() {}, onEmpty:reason => { failed = reason } })
   try {
     fleet.route(new Set([h.host]), false)
@@ -44,7 +46,7 @@ async function trial(profile) {
     }
     const sandbox = { sampleRate:48000, currentTime:0,
       AudioWorkletProcessor: class { port = { postMessage: m => fleet.write(m.pcm) } },
-      registerProcessor(name, C) { capture = new C() } }
+      registerProcessor(name, C) { capture = new C({processorOptions:{frameMs}}) } }
     runInNewContext(worklet, sandbox)
     const block = new Float32Array(128)
     while (clock() - start < duration + 350) {
@@ -74,7 +76,7 @@ async function trial(profile) {
     const lat = [...markers.values()].sort((a,b)=>a-b)
     if (lat.length < 1) throw Error('Too few rendered markers')
     const p = f => +lat[Math.ceil(lat.length*f)-1].toFixed(1)
-    console.log(JSON.stringify({profile,packets,median:p(.5),p95:p(.95),max:p(1),missing:1000-lat.length,gaps,silenceMs:Math.round(silence)}))
+    console.log(JSON.stringify({profile,frameMs,packets,median:p(.5),p95:p(.95),max:p(1),missing:1000-lat.length,gaps,silenceMs:Math.round(silence)}))
   } finally { fleet.stop(); h.close() }
 }
 try {
