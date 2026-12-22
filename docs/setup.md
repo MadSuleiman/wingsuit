@@ -16,8 +16,8 @@ For general microphone pass-through, skip the Skydive steps and choose **Mic onl
 
 ### Guided setup
 
-1. On each Mac, download `Wingsuit-1.3.0-macos-universal.zip` from the [official release](https://github.com/MadSuleiman/wingsuit/releases/tag/v1.3.0). The source archives are for developers.
-2. You can verify the ZIP in Terminal with `shasum -a 256 ~/Downloads/Wingsuit-1.3.0-macos-universal.zip`. Match the result to its entry in the release’s `SHA256SUMS` file before opening it. A mismatch means you should discard the file.
+1. On each Mac, download `Wingsuit-1.3.1-macos-universal.zip` from the [official release](https://github.com/MadSuleiman/wingsuit/releases/tag/v1.3.1). The source archives are for developers.
+2. You can verify the ZIP in Terminal with `shasum -a 256 ~/Downloads/Wingsuit-1.3.1-macos-universal.zip`. Match the result to its entry in the release’s `SHA256SUMS` file before opening it. A mismatch means you should discard the file.
 3. Extract the ZIP and open **wingsuit**. You can also run `./wingsuit setup` in Terminal from the extracted folder. This opens an interactive installer under your own account. The download is ad hoc signed and has no Apple notarization. If macOS blocks it, review [Apple’s safety guidance](https://support.apple.com/en-us/102445) and the source before deciding whether to proceed.
 4. Confirm the install, then enter a sender’s exact Tailscale name, IP or stable ID. Verify the ID before approving it. Repeat for any additional senders and press Return on a blank line to finish. Anyone using an approved sender can send audio and open or quit Skydive.
 5. Choose whether to start at login. With at least one approved device the installer starts the receiver and prints the URL. To resume interrupted setup, run `~/.local/bin/wingsuit setup`.
@@ -77,7 +77,7 @@ The default install uses no app control permission. On macOS 27.3 or later with 
 5. **Check status** refreshes the panel. During a live session Wingsuit also checks for pauses after opening or checking Skydive. Use **Continue** to press the usage prompt’s Continue button, or **Resume with mic** to request listening. Either can restore listening, resume work and use credits. Each button affects just its named Mac and requires live unmuted audio. If you already see a pause before streaming, start **Mic only** first.
 6. **Mute Skydive** turns off its listening separately from your browser mic. **Enable Voice** requests listening again. A changed launcher or unavailable control may require manual action. Close Skydive when finished.
 
-To disable, run `~/.local/bin/wingsuit controls remove` and remove the Wingsuit Controls entry in System Settings. Uninstalling Wingsuit removes the bundled helper too. If an update changes the helper, remove it and install the new copy, then verify its permission again.
+To disable, run `~/.local/bin/wingsuit controls remove` and remove the Wingsuit Controls entry in System Settings. Uninstalling Wingsuit removes the bundled helper too. See [Updates](#updates) when replacing an older helper.
 
 ## 4. Link and switch Macs
 
@@ -107,7 +107,19 @@ Change **Input** to switch microphones, even while streaming. Start with **Input
 
 ## Updates
 
-Stop streaming first. Extract the next Mac download and run `./wingsuit install` from that folder. Existing device approvals, links and the login preference stay in place. A running receiver restarts after the update. Check `~/.local/bin/wingsuit status` and reload any open dashboard.
+Stop streaming first. Extract the next Mac download and run `./wingsuit install` from that folder. Existing device approvals, links and the login preference stay in place. A running receiver restarts after the update. Check `~/.local/bin/wingsuit status`.
+
+**Upgrading from 1.3.0 or earlier with Wingsuit Controls enabled?** The 1.3.1 receiver requires the matching helper to recognize the updated Skydive usage prompt. After installing the receiver, run these commands on each Mac where you already use the helper. Skip them for mic-only installations.
+
+```sh
+~/.local/bin/wingsuit controls remove
+~/.local/bin/wingsuit controls install
+~/.local/bin/wingsuit controls status
+```
+
+If the result is `scoped`, keep the current permission. Otherwise, follow the [Skydive-only permission steps](#optional-skydive-controls) and verify again. Leave full Mac access off.
+
+Reload the dashboard or reopen the Home Screen app. With Skydive open, tap **Check status**. Both pause controls require a live, unmuted microphone to use.
 
 ## Troubleshooting and removal
 

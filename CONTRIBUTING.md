@@ -16,6 +16,20 @@ cargo test --locked
 
 The install test uses a disposable home and a restricted PATH. For a real installation from source, run `./install.sh` followed by `~/.local/bin/wingsuit setup`. You can also run the source bundle from a release with `cargo build --release --locked --offline`. The release source archive includes the Rust dependency sources and Cargo configuration for offline builds.
 
+### Skydive pause detection
+
+With the macOS 27.3 SDK or later, test the helper’s English usage notices and unrelated prompts without opening Skydive or requesting control permissions.
+
+```sh
+(
+  set -e
+  work=$(mktemp -d)
+  trap 'rm -f "$work/pause" && rmdir "$work"' EXIT
+  clang -fobjc-arc -Wall -Werror -mmacosx-version-min=27.3 -framework Security -framework AppKit -framework ApplicationServices test/pause.m -o "$work/pause"
+  "$work/pause"
+)
+```
+
 ### Browser and protocol tests
 
 Only the development tests below use Node.js 22 or later, npm and OpenSSL. Run them from the checkout with Cargo available.

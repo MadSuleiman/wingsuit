@@ -49,31 +49,62 @@ static NSString *text(AXUIElementRef el, CFStringRef key) {
     return [value isKindOfClass:NSString.class] ? value : nil;
 }
 
-// Accept a usage label only in the same group as the Continue button.
-// Never inspect text fields, transcripts, or controls outside the launcher.
+static BOOL matches(NSString *s, NSString *pattern) {
+    return [s rangeOfString:pattern options:NSRegularExpressionSearch].location != NSNotFound;
+}
+
+// Detect a pause independently of the optional amount. Send only a fixed
+// state and (when unambiguous) a period, direction and integer percentage.
+static NSString *pauseState(NSString *raw) {
+    if (!raw.length || raw.length > 192) return nil;
+    NSString *lower = raw.lowercaseString;
+    NSString *s = [lower stringByReplacingOccurrencesOfString:@"[‐‑–—]" withString:@"-" options:NSRegularExpressionSearch range:NSMakeRange(0,lower.length)];
+    BOOL week = matches(s, @"\\b(weekly|week|weeks)\\b");
+    BOOL hours = matches(s, @"\\b(5|five)[\\s-]*(h|hrs?|hours?)\\b");
+    BOOL limit = matches(s, @"\\blimits?\\b");
+    BOOL usage = matches(s, @"\\b(usage|quota|allowance|credits?)\\b");
+    if (!usage && !(limit && (week || hours))) return nil;
+    BOOL paused = matches(s, @"\\b(paused|on\\s+hold|suspended)\\b");
+    BOOL reached = limit && matches(s, @"\\b(reached|hit|exhausted)\\b");
+    if (!paused && !reached) return nil;
+    if (matches(s, @"\\b(not|never|unpaused|permissions?|approve|purchase|payment|billing|upgrade|delete|install|continue)\\b")) return nil;
+
+    NSString *generic = @"usage-pause";
+    if (week == hours) return generic;
+    BOOL left = matches(s, @"\\b(left|remaining|remains|available|unused)\\b");
+    BOOL used = matches(s, @"\\b(used|consumed|spent)\\b");
+    if ((left && used) || (!left && !used && !matches(s, @"\\busage\\b"))) return generic;
+
+    if ([s componentsSeparatedByString:@"%"].count != 2) return generic;
+    NSRange range = [s rangeOfString:@"(?<![\\d.,+\\-])\\b[0-9]+\\s*%" options:NSRegularExpressionSearch];
+    if (range.location == NSNotFound) return generic;
+    NSInteger amount = [s substringWithRange:range].integerValue;
+    if (amount > 100) return nil;
+    return [NSString stringWithFormat:@"%@%@-%ld", week ? @"weekly" : @"hourly",
+            left ? @"-left" : @"", (long)amount];
+}
+
+// SwiftUI may expose one notice as several static labels. Stay within the
+// Continue button's small group and never read text fields or transcripts.
 static NSString *usage(AXUIElementRef button) {
     id parent = get(button,kAXParentAttribute);
     if (!parent) return nil;
     NSArray *siblings = get((__bridge AXUIElementRef)parent,kAXChildrenAttribute);
     if (siblings.count > 5) return nil;
+    NSMutableArray *labels = [NSMutableArray array];
     for (id sibling in siblings) {
         AXUIElementRef el = (__bridge AXUIElementRef)sibling;
         if (![text(el,kAXRoleAttribute) isEqual:@"AXStaticText"]) continue;
         for (id key in @[(__bridge id)kAXValueAttribute, (__bridge id)kAXTitleAttribute,
                          (__bridge id)kAXDescriptionAttribute, (__bridge id)kAXHelpAttribute]) {
             NSString *raw = text(el,(__bridge CFStringRef)key);
-            if (!raw.length || raw.length > 128) continue;
-            NSString *s = [[raw lowercaseString] stringByReplacingOccurrencesOfString:@"[‐‑–]" withString:@"-" options:NSRegularExpressionSearch range:NSMakeRange(0,raw.length)];
-
-            NSString *pattern = @"paused\\s+at\\s+([0-9]{1,2}|100)\\s*%\\s+(weekly|5[- ]hour)\\s+usage";
-            NSRange match = [s rangeOfString:pattern options:NSRegularExpressionSearch];
-            if (match.location == NSNotFound) continue;
-            NSString *notice = [s substringWithRange:match];
-            NSRange percent = [notice rangeOfString:@"[0-9]+" options:NSRegularExpressionSearch];
-            return [NSString stringWithFormat:@"%@-%@", [notice containsString:@"weekly"] ? @"weekly" : @"hourly", [notice substringWithRange:percent]];
+            if (!raw.length) continue;
+            if (raw.length > 192) return nil;
+            [labels addObject:raw];
+            break;
         }
     }
-    return nil;
+    return pauseState([labels componentsJoinedByString:@" "]);
 }
 static void visit(AXUIElementRef e, Panel *p, int depth) {
     if (--p->budget < 0 || depth > 15) { p->ambiguous = YES; return; }

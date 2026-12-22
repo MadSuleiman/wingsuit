@@ -29,7 +29,7 @@ For microphone pass-through, tap **Mic only**, allow browser microphone access, 
 
 To speak to Skydive, choose **Start mic + open Skydive**. If it opens in typing mode, click its microphone icon or press **⌘D** while Skydive is active on the Mac. You can do this through your remote desktop. The standard installation works without app control permission. The optional helper needs permission for Skydive alone.
 
-**Upgrading from an earlier release?** Stop streaming and run `./wingsuit install` from the new download on each Mac. Your approvals, linked Macs and startup setting carry over. Reload the dashboard or reopen the Home Screen app to load the updated controls.
+**Upgrading from an earlier release?** Stop streaming and run `./wingsuit install` from the new download on each Mac. Your approvals, linked Macs and startup setting carry over. **If you use Wingsuit Controls, [replace the optional helper](docs/setup.md#updates) when upgrading from 1.3.0 or earlier.** Reload the dashboard or reopen the Home Screen app afterward.
 
 ## Performance profiles
 
@@ -99,7 +99,7 @@ The table averages the median delay from synthetic input to scheduled playback a
 
 [OpenAI’s Skydive guide](https://help.openai.com/en/articles/20001745-using-skydive-on-your-mac) describes a check when Skydive first sees that at least half of your five-hour or weekly allowance is used. Each allowance can trigger its own prompt. After you confirm, that allowance should stay acknowledged until it resets.
 
-In testing, **the same weekly prompt returned after we resumed and reopened Skydive**, before the weekly reset. Wingsuit gives you a way to recover when that happens. It shows the affected Mac, allowance and percentage on your phone so you can resume without opening a remote desktop.
+In testing, **the same weekly prompt returned after we resumed and reopened Skydive**, before the weekly reset. Wingsuit gives you a way to recover when that happens. You can see which Mac paused and resume from your phone without opening a remote desktop.
 
 ### Use the controls
 
@@ -107,6 +107,14 @@ In testing, **the same weekly prompt returned after we resumed and reopened Skyd
 - **Check status** refreshes the panel. During a live stream, Wingsuit also checks for pauses after you open Skydive or check its status.
 - **Continue** presses Skydive’s Continue button. **Resume with mic** asks Skydive to resume listening. If you see a pause before streaming, tap **Mic only** first, then unmute if needed.
 - **Mute Skydive** and **Enable Voice** change listening on that Mac. **Stop mic** ends the browser stream. Use **Quit** to close Skydive.
+
+### How Wingsuit recognizes a pause
+
+Skydive changed its prompt from reporting usage to showing how much of the allowance remains. Earlier versions of Wingsuit could miss the new wording and hide both buttons. Starting in 1.3.1, Wingsuit checks for a single enabled **Continue** button in the Skydive launcher and looks for signs of a usage pause in the nearby labels. The words can appear in a different order or across multiple labels.
+
+- **50% of weekly limit left** means half the weekly allowance remains. **86% weekly usage** means 86% has been used.
+- **Skydive paused** appears with both controls when the helper recognizes a usage pause but cannot reliably determine the amount or period.
+- If the helper cannot identify a usage pause, it leaves the buttons hidden. Tap **Check status** or check the prompt on the Mac.
 
 **You decide when to continue.** Wingsuit never automatically accepts a usage prompt. Both resume buttons require a live, unmuted stream and act on the named Mac only. Either can restart listening, resume a task and use credits.
 

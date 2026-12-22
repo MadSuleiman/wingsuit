@@ -235,6 +235,20 @@ for (const engine of (process.env.WEBKIT_ONLY ? [webkit] : [chromium, webkit])) 
     await press('[data-action=mute-voice]')
     await page.waitForSelector('[data-action=enable-voice]:enabled')
     assert.equal(h.stats['control-mute'], 1)
+    for (const [panel, label] of [
+      ['weekly-left-50', '50% of weekly limit left'],
+      ['hourly-left-12', '12% of 5-hour limit left'],
+      ['usage-pause', 'Skydive paused']
+    ]) {
+      h.options.panel = panel
+      await page.waitForSelector('#skyStatus:enabled')
+      await press('#skyStatus')
+      await page.waitForSelector('[data-action=continue]:enabled')
+      assert((await page.textContent('#voicePanels')).includes(label))
+      if (panel === 'usage-pause') assert.doesNotMatch(await page.textContent('#voicePanels'), /%/)
+      assert(await page.isEnabled(resume))
+      assert.equal(h.stats['control-continue'], undefined)
+    }
     h.options.panel = 'hourly-59'
     await press('#skyStatus')
     await page.waitForSelector('[data-action=continue]:enabled')

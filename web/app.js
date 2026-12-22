@@ -234,15 +234,24 @@ const voiceStates = {
   unverified: 'Skydive identity could not be verified.'
 }
 
+function pauseTitle(state) {
+  if (state === 'usage-pause') return 'Skydive paused'
+  const match = /^(weekly|hourly)(-left)?-(100|[0-9]{1,2})$/.exec(state)
+  if (!match) return ''
+  const [, period, left, percent] = match
+  const windowName = period === 'weekly' ? 'weekly' : '5-hour'
+  return left ? `Paused · ${percent}% of ${windowName} limit left` : `Paused at ${percent}% ${windowName} usage`
+}
+
 // Each confirmation belongs to a single receiver, even during parallel capture.
 function voicePanel(host, state) {
-  const pause = /^(weekly|hourly)-(100|[0-9]{1,2})$/.exec(state)
+  const pause = pauseTitle(state)
   if (!pause && !voiceStates[state]) return
   const card = document.createElement('section')
   card.className = pause ? 'voicePanel paused' : 'voicePanel'
   const title = document.createElement('strong')
   const name = selected.size > 1 ? macName(host) + ' · ' : ''
-  title.textContent = name + (pause ? 'Paused at ' + pause[2] + '% ' + (pause[1] === 'weekly' ? 'weekly' : '5-hour') + ' usage' : voiceStates[state])
+  title.textContent = name + (pause || voiceStates[state])
   card.append(title)
   const live = session?.state === 'live' && session.fleet?.routes.get(host)?.receiving
   const buttons = document.createElement('div')
@@ -301,7 +310,7 @@ async function skydive(host, action, quiet = false) {
   try {
     const result = await request(host, action)
     const state = result.state
-    if (Object.hasOwn(voiceStates, state) || /^(weekly|hourly)-(100|[0-9]{1,2})$/.test(state)) {
+    if (Object.hasOwn(voiceStates, state) || pauseTitle(state)) {
       panels.set(host, state)
       skyResults.delete(host)
     } else {
